@@ -1,0 +1,51 @@
+# FootTraffic Server-Side Proxy (Supabase Edge Functions)
+
+Server-side backend proxy enforcing FootTraffic's caching, secret-isolation, and per-user rate-limiting rules.
+
+## Endpoints
+
+### 1. `POST /functions/v1/search-venues`
+- **Input**: `{ "lat": 10.7769, "lng": 106.7009, "radius": 2200, "category": "coffee" }`
+- **Behavior**:
+  - Computes precision-6 geohash + category cache key (`venue_cache`, **7-day TTL**).
+  - On cache miss, queries **OpenStreetMap Overpass API** (free), stores results in Postgres, and returns venues with free Google Maps deep links.
+  - **Never calls paid Google Places API.**
+
+### 2. `POST /functions/v1/get-live-traffic`
+- **Input**: `{ "venueId": "osm-123", "venueName": "Cafe Name", "address": "District 1, HCMC", "lat": 10.7769, "lng": 106.7009, "userId": "user_123", "rewardedAdToken": "..." }`
+- **Behavior**:
+  - Verifies user tier in `user_profiles`:
+    - **`pro`** (active & under **150 live lookups / 30-day cycle** soft cap): allowed.
+    - **`free`**: requires a valid single-use HMAC-SHA256 `rewardedAdToken` (verified via `REWARDED_AD_SECRET` and recorded in `rewarded_ad_tokens`).
+    - Unauthorized / over-cap requests receive **HTTP 402** + a free Google Maps deep link.
+  - Checks `live_traffic_cache` for `venueId` updated within the last **15 minutes**. Returns cached data immediately without calling external APIs.
+  - On cache miss/stale, fetches live data using server-only secrets (`BESTTIME_API_KEY_PRIVATE` and/or `GOOGLE_PLACES_API_KEY`), saves to `live_traffic_cache` (15-min TTL), increments `user_monthly_usage` atomically, and returns the result.
+
+## Deployment
+
+```bash
+# 1. Link your Supabase project
+npx supabase login
+npx supabase link --project-ref <YOUR_PROJECT_REF>
+
+# 2. Apply database schema & RPC migration
+npx supabase db push
+
+# 3. Set server-only secrets (NEVER expose these in frontend EXPO_PUBLIC_* vars)
+npx supabase secrets set \
+  GOOGLE_PLACES_API_KEY="your-server-google-places-key" \
+  REWARDED_AD_SECRET="your-random-32-byte-hmac-secret"
+# Optional:
+# npx supabase secrets set BESTTIME_API_KEY_PRIVATE="your-besttime-private-key"
+
+# 4. Deploy both Edge Functions
+npx supabase functions deploy search-venues --no-verify-jwt
+npx supabase functions deploy get-live-traffic --no-verify-jwt
+```
+
+## Frontend Configuration (`.env` / Vercel)
+
+```env
+EXPO_PUBLIC_SUPABASE_FUNCTIONS_URL=https://<YOUR_PROJECT_REF>.supabase.co/functions/v1
+EXPO_PUBLIC_SUPABASE_ANON_KEY=<YOUR_SUPABASE_ANON_KEY>
+```
