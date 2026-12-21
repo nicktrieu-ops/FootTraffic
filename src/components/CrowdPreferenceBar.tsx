@@ -8,10 +8,6 @@ interface CrowdPreferenceBarProps {
   onChangePreference: (pref: CrowdPreference) => void;
   vibeMode: VibeMode;
   onChangeVibeMode: (mode: VibeMode) => void;
-  maxCrowdFilter: number | null;
-  onChangeMaxCrowd: (val: number | null) => void;
-  showHeatmap: boolean;
-  onToggleHeatmap: () => void;
   wrap?: boolean;
 }
 
@@ -20,20 +16,15 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
   onChangePreference,
   vibeMode,
   onChangeVibeMode,
-  maxCrowdFilter,
-  onChangeMaxCrowd,
-  showHeatmap,
-  onToggleHeatmap,
   wrap = false,
 }) => {
   const prefOptions: {
     id: CrowdPreference;
     label: string;
-    icon: keyof typeof Feather.glyphMap;
   }[] = [
-    { id: "quiet", label: "Quietest", icon: "volume-x" },
-    { id: "balanced", label: "Balanced", icon: "sliders" },
-    { id: "lively", label: "Lively", icon: "users" },
+    { id: "quiet", label: "Quietest" },
+    { id: "balanced", label: "Balanced" },
+    { id: "lively", label: "Lively" },
   ];
 
   const isIntrovert = vibeMode === "introvert";
@@ -41,13 +32,12 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
 
   const content = (
     <>
-      {/* Introverts Mode Button: Quiet + Highly Rated */}
       <Pressable
         onPress={() => onChangeVibeMode(isIntrovert ? "none" : "introvert")}
-        className={`flex-row items-center px-3 py-1.5 rounded-full border ${
+        className={`flex-row items-center px-3 py-1.5 rounded-full ${
           isIntrovert
-            ? "bg-indigo-600 border-indigo-600"
-            : "bg-indigo-50 border-indigo-200"
+            ? "bg-indigo-600"
+            : "bg-indigo-50/90 border border-indigo-200/80"
         }`}
         accessibilityLabel="Introverts mode: quiet and highly rated spots"
       >
@@ -57,7 +47,7 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
           color={isIntrovert ? "#ffffff" : "#4f46e5"}
         />
         <Text
-          className={`ml-1.5 text-xs font-semibold ${
+          className={`ml-1.5 text-xs font-medium ${
             isIntrovert ? "text-white" : "text-indigo-700"
           }`}
         >
@@ -65,13 +55,12 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
         </Text>
       </Pressable>
 
-      {/* Extroverts Mode Button: Lively + Highly Rated */}
       <Pressable
         onPress={() => onChangeVibeMode(isExtrovert ? "none" : "extrovert")}
-        className={`flex-row items-center px-3 py-1.5 rounded-full border ${
+        className={`flex-row items-center px-3 py-1.5 rounded-full ${
           isExtrovert
-            ? "bg-rose-600 border-rose-600"
-            : "bg-rose-50 border-rose-200"
+            ? "bg-rose-600"
+            : "bg-rose-50/90 border border-rose-200/80"
         }`}
         accessibilityLabel="Extroverts mode: lively and highly rated social hotspots"
       >
@@ -81,7 +70,7 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
           color={isExtrovert ? "#ffffff" : "#e11d48"}
         />
         <Text
-          className={`ml-1.5 text-xs font-semibold ${
+          className={`ml-1.5 text-xs font-medium ${
             isExtrovert ? "text-white" : "text-rose-700"
           }`}
         >
@@ -89,15 +78,9 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
         </Text>
       </Pressable>
 
-      <View className="flex-row items-center bg-[#f1f3f4] rounded-full p-0.5 border border-slate-200/70">
+      <View className="flex-row items-center bg-[#f1f3f4] rounded-full p-0.5">
         {prefOptions.map((opt) => {
           const active = vibeMode === "none" && preference === opt.id;
-          const activeBg =
-            opt.id === "quiet"
-              ? "bg-emerald-600"
-              : opt.id === "lively"
-                ? "bg-orange-500"
-                : "bg-[#1a73e8]";
           return (
             <Pressable
               key={opt.id}
@@ -105,18 +88,23 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
                 if (vibeMode !== "none") onChangeVibeMode("none");
                 onChangePreference(opt.id);
               }}
-              className={`flex-row items-center px-3 py-1.5 rounded-full ${
-                active ? activeBg : "bg-transparent"
+              className={`px-2.5 py-1 rounded-full ${
+                active ? "bg-white" : "bg-transparent"
               }`}
+              style={
+                active
+                  ? {
+                      shadowColor: "#000",
+                      shadowOpacity: 0.1,
+                      shadowRadius: 3,
+                      elevation: 2,
+                    }
+                  : undefined
+              }
             >
-              <Feather
-                name={opt.icon}
-                size={12}
-                color={active ? "#ffffff" : "#5f6368"}
-              />
               <Text
-                className={`ml-1 text-xs font-medium ${
-                  active ? "text-white" : "text-[#3c4043]"
+                className={`text-xs font-medium ${
+                  active ? "text-[#1a73e8]" : "text-[#5f6368]"
                 }`}
               >
                 {opt.label}
@@ -125,46 +113,6 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
           );
         })}
       </View>
-
-      <Pressable
-        onPress={() => onChangeMaxCrowd(maxCrowdFilter === 35 ? null : 35)}
-        className={`flex-row items-center px-3 py-1.5 rounded-full border ${
-          maxCrowdFilter === 35
-            ? "bg-emerald-50 border-emerald-300"
-            : "bg-white border-slate-200"
-        }`}
-      >
-        <View className="w-2 h-2 rounded-full bg-emerald-500 mr-1.5" />
-        <Text
-          className={`text-xs font-medium ${
-            maxCrowdFilter === 35 ? "text-emerald-800" : "text-[#3c4043]"
-          }`}
-        >
-          {"≤ 35% Quiet"}
-        </Text>
-      </Pressable>
-
-      <Pressable
-        onPress={onToggleHeatmap}
-        className={`flex-row items-center px-3 py-1.5 rounded-full border ${
-          showHeatmap
-            ? "bg-[#e8f0fe] border-[#aecbfa]"
-            : "bg-white border-slate-200"
-        }`}
-      >
-        <Feather
-          name="layers"
-          size={12}
-          color={showHeatmap ? "#1967d2" : "#5f6368"}
-        />
-        <Text
-          className={`ml-1.5 text-xs font-medium ${
-            showHeatmap ? "text-[#1967d2]" : "text-[#3c4043]"
-          }`}
-        >
-          {showHeatmap ? "Traffic Layer" : "Layer Off"}
-        </Text>
-      </Pressable>
     </>
   );
 

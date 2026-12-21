@@ -34,36 +34,58 @@ function ensureLeafletLoaded(): Promise<void> {
       style.id = "leaflet-custom-css";
       style.textContent = `
         .leaflet-tile-pane {
-          filter: saturate(0.72) brightness(1.04) contrast(0.94);
+          filter: saturate(0.62) brightness(1.06) contrast(0.92);
         }
         .ft-marker-wrapper { background: transparent; border: none; }
-        .ft-pill {
+        .ft-pin-wrap {
           display: inline-flex;
           align-items: center;
-          gap: 5px;
-          padding: 4px 10px;
+          gap: 6px;
+          cursor: pointer;
+          transition: transform 0.14s ease;
+        }
+        .ft-pin-wrap:hover {
+          transform: scale(1.08);
+          z-index: 9999 !important;
+        }
+        .ft-pin-dot {
+          width: 28px;
+          height: 28px;
           border-radius: 9999px;
           color: #ffffff;
           font-family: "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-          font-size: 12px;
+          font-size: 10px;
           font-weight: 700;
-          box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+          display: flex;
+          align-items: center;
+          justify-content: center;
           border: 2px solid #ffffff;
+          box-shadow: 0 2px 5px rgba(0, 0, 0, 0.26);
+          flex-shrink: 0;
+        }
+        .ft-pin-label {
+          font-family: "Google Sans", Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+          font-size: 12px;
+          font-weight: 600;
           white-space: nowrap;
-          cursor: pointer;
-          transition: transform 0.15s ease, box-shadow 0.15s ease;
+          text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff, 0 0 4px rgba(255,255,255,0.95);
+          max-width: 145px;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
-        .ft-pill:hover {
-          transform: scale(1.1);
-          z-index: 9999 !important;
+        .ft-pin-selected .ft-pin-dot {
+          width: 34px;
+          height: 34px;
+          font-size: 11px;
+          box-shadow: 0 0 0 4px rgba(26, 115, 232, 0.28), 0 4px 12px rgba(0, 0, 0, 0.32);
         }
-        .ft-pill-selected {
-          transform: scale(1.18);
-          box-shadow: 0 0 0 4px rgba(26, 115, 232, 0.28), 0 6px 16px rgba(0, 0, 0, 0.32);
+        .ft-pin-selected .ft-pin-label {
+          font-weight: 700;
+          font-size: 13px;
         }
         .ft-heat-blob {
           pointer-events: none;
-          filter: blur(12px);
+          filter: blur(16px);
         }
       `;
       document.head.appendChild(style);
@@ -389,37 +411,28 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         const isSelected = place.id === selectedPlaceId;
 
         if (showHeatmap) {
-          const outerRadius = 110 + place.crowdLevel * 2.2;
+          const outerRadius = 85 + place.crowdLevel * 1.45;
           L.circle([place.lat, place.lng], {
             radius: outerRadius,
             stroke: false,
             fillColor: color,
-            fillOpacity: 0.14 + (place.crowdLevel / 100) * 0.22,
-            className: "ft-heat-blob",
-            interactive: false,
-          }).addTo(group);
-
-          L.circle([place.lat, place.lng], {
-            radius: outerRadius * 0.48,
-            stroke: false,
-            fillColor: color,
-            fillOpacity: 0.26 + (place.crowdLevel / 100) * 0.25,
+            fillOpacity: 0.09 + (place.crowdLevel / 100) * 0.13,
             className: "ft-heat-blob",
             interactive: false,
           }).addTo(group);
         }
 
         const shortName =
-          place.name.length > 16 ? `${place.name.slice(0, 15)}…` : place.name;
+          place.name.length > 22 ? `${place.name.slice(0, 21)}…` : place.name;
 
         const icon = L.divIcon({
           className: "ft-marker-wrapper",
-          html: `<div class="ft-pill ${isSelected ? "ft-pill-selected" : ""}" style="background-color:${color}">
-            <span>${place.crowdLevel}%</span>
-            ${isSelected ? `<span style="font-weight:500;opacity:0.95">${shortName}</span>` : ""}
+          html: `<div class="ft-pin-wrap ${isSelected ? "ft-pin-selected" : ""}">
+            <div class="ft-pin-dot" style="background-color:${color}">${place.crowdLevel}%</div>
+            <span class="ft-pin-label" style="color:${color}">${shortName}</span>
           </div>`,
-          iconSize: [isSelected ? 150 : 54, 30],
-          iconAnchor: [isSelected ? 75 : 27, 15],
+          iconSize: [165, 34],
+          iconAnchor: [14, 17],
         });
 
         const marker = L.marker([place.lat, place.lng], {

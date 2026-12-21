@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import {
   Pressable,
   ScrollView,
@@ -59,26 +59,24 @@ export const SearchBarPill: React.FC<
   isLoading,
 }) => (
   <View
-    className="flex-row items-center bg-white rounded-full px-4 py-2.5 border border-slate-200/80"
+    className="flex-row items-center bg-white rounded-full px-4 py-2.5"
     style={{
       shadowColor: "#000",
-      shadowOpacity: 0.12,
+      shadowOpacity: 0.16,
       shadowRadius: 8,
       shadowOffset: { width: 0, height: 2 },
-      elevation: 4,
+      elevation: 5,
     }}
   >
-    <View className="w-6 h-6 rounded-full bg-[#e8f0fe] items-center justify-center">
-      <Feather name="map-pin" size={13} color="#1a73e8" />
-    </View>
+    <Feather name="search" size={17} color="#5f6368" />
     <TextInput
       value={searchQuery}
       onChangeText={onChangeSearch}
       onSubmitEditing={onSubmitSearch}
       returnKeyType="search"
-      placeholder="Search any city, attraction, coffee..."
-      placeholderTextColor="#5f6368"
-      className="flex-1 ml-2.5 text-sm text-[#202124] font-normal"
+      placeholder="Search Google Maps"
+      placeholderTextColor="#70757a"
+      className="flex-1 ml-3 text-sm text-[#202124] font-normal"
     />
     {searchQuery.length > 0 && (
       <Pressable
@@ -102,10 +100,8 @@ export const SearchBarPill: React.FC<
 
     <Pressable
       onPress={onOpenSettings}
-      className={`flex-row items-center px-2.5 py-1 rounded-full border ${
-        isLiveGoogle
-          ? "bg-emerald-50 border-emerald-200"
-          : "bg-[#f8f9fa] border-slate-200"
+      className={`flex-row items-center px-2 py-1 rounded-full ${
+        isLiveGoogle ? "bg-emerald-50" : "bg-[#f1f3f4]"
       }`}
       accessibilityLabel="Configure Google Places API key"
     >
@@ -115,7 +111,7 @@ export const SearchBarPill: React.FC<
         }`}
       />
       <Text
-        className={`text-[11px] font-semibold ${
+        className={`text-[11px] font-medium ${
           isLiveGoogle ? "text-emerald-800" : "text-[#3c4043]"
         }`}
       >
@@ -128,56 +124,87 @@ export const SearchBarPill: React.FC<
 export const CategoryChipsRow: React.FC<{
   selectedCategory: PlaceCategory;
   onSelectCategory: (category: PlaceCategory) => void;
-}> = ({ selectedCategory, onSelectCategory }) => (
-  <ScrollView
-    horizontal
-    showsHorizontalScrollIndicator={false}
-    contentContainerStyle={{ gap: 8, paddingRight: 16, paddingVertical: 2 }}
-  >
-    {CATEGORIES.map((cat) => {
-      const active = selectedCategory === cat.id;
-      const iconName = ICON_MAP[cat.icon] ?? "map-pin";
-      return (
-        <Pressable
-          key={cat.id}
-          onPress={() => onSelectCategory(cat.id)}
-          className={`flex-row items-center px-3.5 py-1.5 rounded-full border ${
-            active
-              ? "bg-[#e8f0fe] border-[#aecbfa]"
-              : "bg-white border-slate-200/80"
-          }`}
-          style={{
-            shadowColor: "#000",
-            shadowOpacity: 0.08,
-            shadowRadius: 4,
-            shadowOffset: { width: 0, height: 1 },
-            elevation: 2,
-          }}
-        >
-          <Feather
-            name={iconName}
-            size={13}
-            color={active ? "#1967d2" : "#5f6368"}
-          />
-          <Text
-            className={`ml-1.5 text-xs font-medium ${
-              active ? "text-[#1967d2]" : "text-[#3c4043]"
-            }`}
-          >
-            {cat.label}
-          </Text>
-        </Pressable>
-      );
-    })}
-  </ScrollView>
-);
+}> = ({ selectedCategory, onSelectCategory }) => {
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const offsetRef = useRef(0);
+
+  const handleScrollRight = () => {
+    const next = offsetRef.current + 260;
+    scrollRef.current?.scrollTo({ x: next, animated: true });
+    offsetRef.current = next;
+  };
+
+  return (
+    <View className="flex-row items-center max-w-full">
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        onScroll={(e) => {
+          offsetRef.current = e.nativeEvent.contentOffset.x;
+        }}
+        scrollEventThrottle={16}
+        contentContainerStyle={{ gap: 8, paddingRight: 12, paddingVertical: 4 }}
+      >
+        {CATEGORIES.map((cat) => {
+          const active = selectedCategory === cat.id;
+          const iconName = ICON_MAP[cat.icon] ?? "map-pin";
+          return (
+            <Pressable
+              key={cat.id}
+              onPress={() => onSelectCategory(cat.id)}
+              className={`flex-row items-center px-3.5 py-2 rounded-full ${
+                active ? "bg-[#e8f0fe]" : "bg-white"
+              }`}
+              style={{
+                shadowColor: "#000",
+                shadowOpacity: 0.14,
+                shadowRadius: 5,
+                shadowOffset: { width: 0, height: 1 },
+                elevation: 3,
+              }}
+            >
+              <Feather
+                name={iconName}
+                size={14}
+                color={active ? "#1967d2" : "#202124"}
+              />
+              <Text
+                className={`ml-1.5 text-[13px] font-medium ${
+                  active ? "text-[#1967d2]" : "text-[#202124]"
+                }`}
+              >
+                {cat.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <Pressable
+        onPress={handleScrollRight}
+        className="w-8 h-8 rounded-full bg-white items-center justify-center ml-1.5"
+        style={{
+          shadowColor: "#000",
+          shadowOpacity: 0.16,
+          shadowRadius: 5,
+          shadowOffset: { width: 0, height: 1 },
+          elevation: 3,
+        }}
+        accessibilityLabel="More categories"
+      >
+        <Feather name="chevron-right" size={16} color="#3c4043" />
+      </Pressable>
+    </View>
+  );
+};
 
 export const SearchHeader: React.FC<SearchHeaderProps> = ({
   showCategories = true,
   ...props
 }) => {
   return (
-    <View className="w-full gap-2.5">
+    <View className="w-full gap-2">
       <SearchBarPill
         searchQuery={props.searchQuery}
         onChangeSearch={props.onChangeSearch}

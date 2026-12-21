@@ -76,6 +76,7 @@ function FootTrafficScreen() {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [showSearchAreaBtn, setShowSearchAreaBtn] = useState<boolean>(false);
   const [searchPin, setSearchPin] = useState<Coordinates | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const pendingRegionRef = useRef<Coordinates>(DEFAULT_CENTER);
 
   const loadPlaces = useCallback(
@@ -302,13 +303,13 @@ function FootTrafficScreen() {
       <StatusBar barStyle="dark-content" />
 
       <View className="flex-1 flex-row">
-        {/* Google Maps Style Left Panel (Desktop/Tablet) */}
-        {isWide && (
+        {/* Google Maps Style Collapsible Left Panel (Desktop/Tablet) */}
+        {isWide && sidebarOpen && (
           <View
-            className="w-[380px] border-r border-slate-200 bg-white flex-col z-20"
+            className="w-[368px] border-r border-slate-200/80 bg-white flex-col z-20 relative"
             style={{
               shadowColor: "#000",
-              shadowOpacity: 0.1,
+              shadowOpacity: 0.12,
               shadowRadius: 12,
               elevation: 6,
             }}
@@ -334,10 +335,6 @@ function FootTrafficScreen() {
                 onChangePreference={setPreference}
                 vibeMode={vibeMode}
                 onChangeVibeMode={setVibeMode}
-                maxCrowdFilter={maxCrowdFilter}
-                onChangeMaxCrowd={setMaxCrowdFilter}
-                showHeatmap={showHeatmap}
-                onToggleHeatmap={() => setShowHeatmap((v) => !v)}
                 wrap
               />
             </View>
@@ -368,6 +365,30 @@ function FootTrafficScreen() {
             />
           )}
 
+          {/* Google Maps style left-edge collapse/expand notch tab */}
+          {isWide && (
+            <Pressable
+              onPress={() => setSidebarOpen((o) => !o)}
+              className="absolute left-0 top-1/2 -mt-6 z-30 w-6 h-12 bg-white rounded-r-lg items-center justify-center border border-l-0 border-slate-200/80"
+              style={{
+                shadowColor: "#000",
+                shadowOpacity: 0.14,
+                shadowRadius: 5,
+                shadowOffset: { width: 1, height: 0 },
+                elevation: 4,
+              }}
+              accessibilityLabel={
+                sidebarOpen ? "Collapse side panel" : "Expand side panel"
+              }
+            >
+              <Feather
+                name={sidebarOpen ? "chevron-left" : "chevron-right"}
+                size={15}
+                color="#5f6368"
+              />
+            </Pressable>
+          )}
+
           {!isWide && mobileViewMode === "list" && (
             <View className="flex-1 pt-36">
               <PlaceListDrawer
@@ -380,26 +401,52 @@ function FootTrafficScreen() {
             </View>
           )}
 
-          {/* Floating Category Chips on Desktop, Full SearchHeader on Mobile */}
+          {/* Floating Top Controls */}
           {isWide ? (
             <View
-              className="absolute top-3.5 left-4 right-4 z-30 items-start gap-2"
+              className="absolute top-3 left-3 right-4 z-30 gap-2"
               pointerEvents="box-none"
             >
-              <CategoryChipsRow
-                selectedCategory={category}
-                onSelectCategory={(cat) => {
-                  setCategory(cat);
-                  setSelectedPlaceId(null);
-                }}
-              />
+              <View
+                className="flex-row items-center gap-3"
+                pointerEvents="box-none"
+              >
+                {!sidebarOpen && (
+                  <View className="w-[340px]">
+                    <SearchBarPill
+                      searchQuery={searchQuery}
+                      onChangeSearch={setSearchQuery}
+                      onSubmitSearch={() => {
+                        setSearchPin(null);
+                        setSidebarOpen(true);
+                        loadPlaces({ isNewSearch: true });
+                      }}
+                      onLocateMe={handleLocateMe}
+                      isLiveGoogle={apiKey.trim().length > 0 && !apiError}
+                      onOpenSettings={() => setSettingsOpen(true)}
+                      isLoading={isLoading}
+                    />
+                  </View>
+                )}
+
+                <View className="flex-1" pointerEvents="box-none">
+                  <CategoryChipsRow
+                    selectedCategory={category}
+                    onSelectCategory={(cat) => {
+                      setCategory(cat);
+                      setSelectedPlaceId(null);
+                    }}
+                  />
+                </View>
+              </View>
+
               {showSearchAreaBtn && (
                 <Pressable
                   onPress={handleSearchThisArea}
-                  className="self-center bg-white px-4 py-2 rounded-full border border-slate-200 flex-row items-center"
+                  className="self-center bg-white px-4 py-2 rounded-full flex-row items-center"
                   style={{
                     shadowColor: "#000",
-                    shadowOpacity: 0.14,
+                    shadowOpacity: 0.16,
                     shadowRadius: 8,
                     elevation: 4,
                   }}
@@ -435,15 +482,11 @@ function FootTrafficScreen() {
                 onChangePreference={setPreference}
                 vibeMode={vibeMode}
                 onChangeVibeMode={setVibeMode}
-                maxCrowdFilter={maxCrowdFilter}
-                onChangeMaxCrowd={setMaxCrowdFilter}
-                showHeatmap={showHeatmap}
-                onToggleHeatmap={() => setShowHeatmap((v) => !v)}
               />
               {showSearchAreaBtn && (
                 <Pressable
                   onPress={handleSearchThisArea}
-                  className="self-center bg-white px-4 py-2 rounded-full border border-slate-200 flex-row items-center shadow-md"
+                  className="self-center bg-white px-4 py-2 rounded-full flex-row items-center shadow-md"
                 >
                   <Feather name="refresh-cw" size={12} color="#1a73e8" />
                   <Text className="text-xs font-medium text-[#1a73e8] ml-1.5">
@@ -454,27 +497,63 @@ function FootTrafficScreen() {
             </View>
           )}
 
-          {/* Google Maps Style Live Traffic Legend Bar */}
+          {/* Google Maps Style Bottom-Left Layers Tile + Live Traffic Scale */}
           {(isWide || (mobileViewMode === "map" && !selectedPlace)) && (
-            <View
-              className="absolute bottom-5 left-4 z-20 bg-white px-3.5 py-2 rounded-xl border border-slate-200/80 flex-row items-center gap-2.5"
-              style={{
-                shadowColor: "#000",
-                shadowOpacity: 0.12,
-                shadowRadius: 8,
-                elevation: 4,
-              }}
-            >
-              <Text className="text-[11px] font-medium text-[#3c4043]">
-                Live foot traffic
-              </Text>
-              <View className="flex-row items-center gap-1">
-                <Text className="text-[10px] text-[#70757a]">Quiet</Text>
-                <View className="w-4 h-2 rounded-l-full bg-[#10B981]" />
-                <View className="w-4 h-2 bg-[#F59E0B]" />
-                <View className="w-4 h-2 bg-[#F97316]" />
-                <View className="w-4 h-2 rounded-r-full bg-[#EF4444]" />
-                <Text className="text-[10px] text-[#70757a]">Packed</Text>
+            <View className="absolute bottom-5 left-4 z-20 flex-row items-end gap-2.5">
+              <Pressable
+                onPress={() => setShowHeatmap((v) => !v)}
+                className={`w-14 h-14 rounded-xl bg-white p-1.5 items-center justify-center border-2 ${
+                  showHeatmap ? "border-[#1a73e8]" : "border-white"
+                }`}
+                style={{
+                  shadowColor: "#000",
+                  shadowOpacity: 0.2,
+                  shadowRadius: 6,
+                  shadowOffset: { width: 0, height: 2 },
+                  elevation: 5,
+                }}
+                accessibilityLabel="Toggle traffic heatmap layer"
+              >
+                <View
+                  className={`w-full h-full rounded-lg items-center justify-center ${
+                    showHeatmap ? "bg-[#e8f0fe]" : "bg-[#f1f3f4]"
+                  }`}
+                >
+                  <Feather
+                    name="layers"
+                    size={16}
+                    color={showHeatmap ? "#1a73e8" : "#5f6368"}
+                  />
+                  <Text
+                    className={`text-[9px] font-semibold mt-0.5 ${
+                      showHeatmap ? "text-[#1a73e8]" : "#5f6368"
+                    }`}
+                  >
+                    Layers
+                  </Text>
+                </View>
+              </Pressable>
+
+              <View
+                className="bg-white px-3 py-2 rounded-xl flex-row items-center gap-2"
+                style={{
+                  shadowColor: "#000",
+                  shadowOpacity: 0.14,
+                  shadowRadius: 6,
+                  elevation: 4,
+                }}
+              >
+                <Text className="text-[11px] font-medium text-[#3c4043]">
+                  Live traffic
+                </Text>
+                <View className="flex-row items-center gap-1">
+                  <Text className="text-[10px] text-[#70757a]">Quiet</Text>
+                  <View className="w-3.5 h-1.5 rounded-l-full bg-[#10B981]" />
+                  <View className="w-3.5 h-1.5 bg-[#F59E0B]" />
+                  <View className="w-3.5 h-1.5 bg-[#F97316]" />
+                  <View className="w-3.5 h-1.5 rounded-r-full bg-[#EF4444]" />
+                  <Text className="text-[10px] text-[#70757a]">Packed</Text>
+                </View>
               </View>
             </View>
           )}
