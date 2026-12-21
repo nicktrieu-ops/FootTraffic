@@ -1,13 +1,13 @@
 import React from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { CrowdPreference } from "../types/place";
+import { CrowdPreference, VibeMode } from "../types/place";
 
 interface CrowdPreferenceBarProps {
   preference: CrowdPreference;
   onChangePreference: (pref: CrowdPreference) => void;
-  introvertMode: boolean;
-  onToggleIntrovertMode: () => void;
+  vibeMode: VibeMode;
+  onChangeVibeMode: (mode: VibeMode) => void;
   maxCrowdFilter: number | null;
   onChangeMaxCrowd: (val: number | null) => void;
   showHeatmap: boolean;
@@ -18,8 +18,8 @@ interface CrowdPreferenceBarProps {
 export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
   preference,
   onChangePreference,
-  introvertMode,
-  onToggleIntrovertMode,
+  vibeMode,
+  onChangeVibeMode,
   maxCrowdFilter,
   onChangeMaxCrowd,
   showHeatmap,
@@ -36,13 +36,16 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
     { id: "lively", label: "Lively", icon: "users" },
   ];
 
+  const isIntrovert = vibeMode === "introvert";
+  const isExtrovert = vibeMode === "extrovert";
+
   const content = (
     <>
-      {/* Introverts Mode Button: Quiet + Highly Rated on Google Maps */}
+      {/* Introverts Mode Button: Quiet + Highly Rated */}
       <Pressable
-        onPress={onToggleIntrovertMode}
+        onPress={() => onChangeVibeMode(isIntrovert ? "none" : "introvert")}
         className={`flex-row items-center px-3 py-1.5 rounded-full border ${
-          introvertMode
+          isIntrovert
             ? "bg-indigo-600 border-indigo-600"
             : "bg-indigo-50 border-indigo-200"
         }`}
@@ -51,20 +54,44 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
         <Feather
           name="headphones"
           size={12}
-          color={introvertMode ? "#ffffff" : "#4f46e5"}
+          color={isIntrovert ? "#ffffff" : "#4f46e5"}
         />
         <Text
           className={`ml-1.5 text-xs font-semibold ${
-            introvertMode ? "text-white" : "text-indigo-700"
+            isIntrovert ? "text-white" : "text-indigo-700"
           }`}
         >
           Introverts
         </Text>
       </Pressable>
 
+      {/* Extroverts Mode Button: Lively + Highly Rated */}
+      <Pressable
+        onPress={() => onChangeVibeMode(isExtrovert ? "none" : "extrovert")}
+        className={`flex-row items-center px-3 py-1.5 rounded-full border ${
+          isExtrovert
+            ? "bg-rose-600 border-rose-600"
+            : "bg-rose-50 border-rose-200"
+        }`}
+        accessibilityLabel="Extroverts mode: lively and highly rated social hotspots"
+      >
+        <Feather
+          name="zap"
+          size={12}
+          color={isExtrovert ? "#ffffff" : "#e11d48"}
+        />
+        <Text
+          className={`ml-1.5 text-xs font-semibold ${
+            isExtrovert ? "text-white" : "text-rose-700"
+          }`}
+        >
+          Extroverts
+        </Text>
+      </Pressable>
+
       <View className="flex-row items-center bg-[#f1f3f4] rounded-full p-0.5 border border-slate-200/70">
         {prefOptions.map((opt) => {
-          const active = !introvertMode && preference === opt.id;
+          const active = vibeMode === "none" && preference === opt.id;
           const activeBg =
             opt.id === "quiet"
               ? "bg-emerald-600"
@@ -75,7 +102,7 @@ export const CrowdPreferenceBar: React.FC<CrowdPreferenceBarProps> = ({
             <Pressable
               key={opt.id}
               onPress={() => {
-                if (introvertMode) onToggleIntrovertMode();
+                if (vibeMode !== "none") onChangeVibeMode("none");
                 onChangePreference(opt.id);
               }}
               className={`flex-row items-center px-3 py-1.5 rounded-full ${

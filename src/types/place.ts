@@ -14,6 +14,8 @@ export type PlaceCategory =
 
 export type CrowdPreference = "quiet" | "balanced" | "lively";
 
+export type VibeMode = "none" | "introvert" | "extrovert";
+
 export type CrowdTier = "quiet" | "moderate" | "busy" | "packed";
 
 export interface HourlyCrowdPoint {
@@ -58,6 +60,8 @@ export interface PlaceTraffic {
   businessStatus?: string;
   /** 0 - 100 score combining high rating + low crowd density */
   introvertScore?: number;
+  /** 0 - 100 score combining high rating + lively crowd energy */
+  extrovertScore?: number;
 }
 
 export interface Coordinates {

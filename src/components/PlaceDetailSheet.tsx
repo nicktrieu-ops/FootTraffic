@@ -18,6 +18,8 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   const currentHour = new Date().getHours();
   const isIntrovertGem =
     place.crowdLevel <= 45 && (place.rating ?? 0) >= 4.4;
+  const isExtrovertHotspot =
+    place.crowdLevel >= 55 && (place.rating ?? 0) >= 4.3;
 
   // Today's hours from Google Maps regularOpeningHours.weekdayDescriptions (0=Sun -> index 6)
   const dayIdx = (new Date().getDay() + 6) % 7;
@@ -65,6 +67,14 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
                   <Feather name="headphones" size={10} color="#4f46e5" />
                   <Text className="text-[10px] font-bold text-indigo-700 ml-1">
                     Introvert Pick
+                  </Text>
+                </View>
+              )}
+              {isExtrovertHotspot && (
+                <View className="flex-row items-center px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200">
+                  <Feather name="zap" size={10} color="#e11d48" />
+                  <Text className="text-[10px] font-bold text-rose-700 ml-1">
+                    Extrovert Pick
                   </Text>
                 </View>
               )}

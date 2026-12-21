@@ -2,13 +2,13 @@ import React from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { getCrowdColor, getCrowdLabel } from "../services/crowdEngine";
-import { CrowdPreference, PlaceTraffic } from "../types/place";
+import { CrowdPreference, PlaceTraffic, VibeMode } from "../types/place";
 
 interface PlaceListDrawerProps {
   places: PlaceTraffic[];
   selectedPlaceId: string | null;
   preference: CrowdPreference;
-  introvertMode?: boolean;
+  vibeMode?: VibeMode;
   onSelectPlace: (place: PlaceTraffic) => void;
 }
 
@@ -16,27 +16,37 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
   places,
   selectedPlaceId,
   preference,
-  introvertMode = false,
+  vibeMode = "none",
   onSelectPlace,
 }) => {
-  const heading = introvertMode
-    ? "Introvert picks · Quiet & top-rated"
-    : preference === "quiet"
-      ? "Quietest spots nearby"
-      : preference === "lively"
-        ? "Liveliest hotspots"
-        : "Balanced crowd spots";
+  const heading =
+    vibeMode === "introvert"
+      ? "Introvert picks · Quiet & top-rated"
+      : vibeMode === "extrovert"
+        ? "Extrovert picks · Lively & top-rated"
+        : preference === "quiet"
+          ? "Quietest spots nearby"
+          : preference === "lively"
+            ? "Liveliest hotspots"
+            : "Balanced crowd spots";
 
   return (
     <View className="flex-1 bg-white">
       <View className="px-4 py-2.5 border-b border-slate-100 flex-row items-center justify-between">
         <View className="flex-row items-center gap-1.5">
-          {introvertMode && (
+          {vibeMode === "introvert" && (
             <Feather name="headphones" size={12} color="#4f46e5" />
+          )}
+          {vibeMode === "extrovert" && (
+            <Feather name="zap" size={12} color="#e11d48" />
           )}
           <Text
             className={`text-xs font-semibold uppercase tracking-wider ${
-              introvertMode ? "text-indigo-700" : "text-[#5f6368]"
+              vibeMode === "introvert"
+                ? "text-indigo-700"
+                : vibeMode === "extrovert"
+                  ? "text-rose-700"
+                  : "text-[#5f6368]"
             }`}
           >
             {heading}
@@ -82,13 +92,22 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
                       >
                         {item.name}
                       </Text>
-                      {introvertMode && item.introvertScore !== undefined && (
-                        <View className="px-1.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">
-                          <Text className="text-[10px] font-bold text-indigo-700">
-                            {item.introvertScore}% match
-                          </Text>
-                        </View>
-                      )}
+                      {vibeMode === "introvert" &&
+                        item.introvertScore !== undefined && (
+                          <View className="px-1.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">
+                            <Text className="text-[10px] font-bold text-indigo-700">
+                              {item.introvertScore}% match
+                            </Text>
+                          </View>
+                        )}
+                      {vibeMode === "extrovert" &&
+                        item.extrovertScore !== undefined && (
+                          <View className="px-1.5 py-0.5 rounded-full bg-rose-50 border border-rose-200">
+                            <Text className="text-[10px] font-bold text-rose-700">
+                              {item.extrovertScore}% buzz
+                            </Text>
+                          </View>
+                        )}
                     </View>
 
                     <View className="flex-row items-center flex-wrap mt-0.5 gap-1.5">

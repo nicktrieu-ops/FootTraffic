@@ -37,6 +37,7 @@ import {
   CrowdPreference,
   PlaceCategory,
   PlaceTraffic,
+  VibeMode,
 } from "./src/types/place";
 
 const ENV_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
@@ -64,7 +65,7 @@ function FootTrafficScreen() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [category, setCategory] = useState<PlaceCategory>("all");
   const [preference, setPreference] = useState<CrowdPreference>("quiet");
-  const [introvertMode, setIntrovertMode] = useState<boolean>(false);
+  const [vibeMode, setVibeMode] = useState<VibeMode>("none");
   const [maxCrowdFilter, setMaxCrowdFilter] = useState<number | null>(null);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [rawPlaces, setRawPlaces] = useState<PlaceTraffic[]>([]);
@@ -228,9 +229,8 @@ function FootTrafficScreen() {
   }, [apiKey, category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const displayedPlaces = useMemo(
-    () =>
-      sortAndFilterPlaces(rawPlaces, preference, maxCrowdFilter, introvertMode),
-    [rawPlaces, preference, maxCrowdFilter, introvertMode]
+    () => sortAndFilterPlaces(rawPlaces, preference, maxCrowdFilter, vibeMode),
+    [rawPlaces, preference, maxCrowdFilter, vibeMode]
   );
 
   const selectedPlace = useMemo(
@@ -332,8 +332,8 @@ function FootTrafficScreen() {
               <CrowdPreferenceBar
                 preference={preference}
                 onChangePreference={setPreference}
-                introvertMode={introvertMode}
-                onToggleIntrovertMode={() => setIntrovertMode((v) => !v)}
+                vibeMode={vibeMode}
+                onChangeVibeMode={setVibeMode}
                 maxCrowdFilter={maxCrowdFilter}
                 onChangeMaxCrowd={setMaxCrowdFilter}
                 showHeatmap={showHeatmap}
@@ -346,7 +346,7 @@ function FootTrafficScreen() {
               places={displayedPlaces}
               selectedPlaceId={selectedPlaceId}
               preference={preference}
-              introvertMode={introvertMode}
+              vibeMode={vibeMode}
               onSelectPlace={handleSelectPlace}
             />
           </View>
@@ -374,7 +374,7 @@ function FootTrafficScreen() {
                 places={displayedPlaces}
                 selectedPlaceId={selectedPlaceId}
                 preference={preference}
-                introvertMode={introvertMode}
+                vibeMode={vibeMode}
                 onSelectPlace={handleSelectPlace}
               />
             </View>
@@ -433,8 +433,8 @@ function FootTrafficScreen() {
               <CrowdPreferenceBar
                 preference={preference}
                 onChangePreference={setPreference}
-                introvertMode={introvertMode}
-                onToggleIntrovertMode={() => setIntrovertMode((v) => !v)}
+                vibeMode={vibeMode}
+                onChangeVibeMode={setVibeMode}
                 maxCrowdFilter={maxCrowdFilter}
                 onChangeMaxCrowd={setMaxCrowdFilter}
                 showHeatmap={showHeatmap}

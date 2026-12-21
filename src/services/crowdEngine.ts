@@ -6,6 +6,7 @@ import {
   HourlyCrowdPoint,
   PlaceCategory,
   PlaceTraffic,
+  VibeMode,
 } from "../types/place";
 
 export const CATEGORIES: CategoryOption[] = [
@@ -333,26 +334,40 @@ export function calculateIntrovertScore(place: PlaceTraffic): number {
   return Math.max(1, Math.min(99, Math.round(quietPoints + ratingPoints + gemBonus)));
 }
 
+export function calculateExtrovertScore(place: PlaceTraffic): number {
+  // Lively crowd energy contributes up to 55 points (higher crowd = higher score)
+  const energyPoints = Math.min(100, place.crowdLevel) * 0.55;
+  // High Google rating contributes up to 35 points
+  const rating = place.rating ?? 4.2;
+  const ratingPoints = Math.max(0, Math.min(5, rating) - 3.3) * (35 / 1.7);
+  // Social popularity bonus (+10) for busy, well-known or group-friendly spots
+  const socialBonus =
+    (place.goodForGroups ? 5 : 0) +
+    (place.userRatingCount !== undefined && place.userRatingCount >= 500 ? 5 : 0);
+  return Math.max(
+    1,
+    Math.min(99, Math.round(energyPoints + ratingPoints + socialBonus))
+  );
+}
+
 export function sortAndFilterPlaces(
   places: PlaceTraffic[],
   preference: CrowdPreference,
   maxCrowdFilter: number | null,
-  introvertMode = false
+  vibeMode: VibeMode = "none"
 ): PlaceTraffic[] {
   let filtered = places.map((p) => ({
     ...p,
     introvertScore: calculateIntrovertScore(p),
+    extrovertScore: calculateExtrovertScore(p),
   }));
 
-  if (introvertMode) {
+  if (vibeMode === "introvert") {
     // Introverts mode: quiet spots (not a lot of people) that are highly rated on Google Maps
     const hasRatings = filtered.some((p) => p.rating !== undefined);
     const strict = filtered.filter(
-      (p) =>
-        p.crowdLevel <= 45 &&
-        (!hasRatings || (p.rating ?? 0) >= 4.4)
+      (p) => p.crowdLevel <= 45 && (!hasRatings || (p.rating ?? 0) >= 4.4)
     );
-    // If strict filter yields nothing (e.g. peak rush hour), relax crowd cap slightly so user still gets best quiet + high-rated spots
     filtered =
       strict.length > 0
         ? strict
@@ -360,6 +375,23 @@ export function sortAndFilterPlaces(
 
     filtered.sort(
       (a, b) => (b.introvertScore ?? 0) - (a.introvertScore ?? 0)
+    );
+    return filtered;
+  }
+
+  if (vibeMode === "extrovert") {
+    // Extroverts mode: lively, buzzing, social hotspots that are highly rated on Google Maps
+    const hasRatings = filtered.some((p) => p.rating !== undefined);
+    const strict = filtered.filter(
+      (p) => p.crowdLevel >= 55 && (!hasRatings || (p.rating ?? 0) >= 4.3)
+    );
+    filtered =
+      strict.length > 0
+        ? strict
+        : filtered.filter((p) => !hasRatings || (p.rating ?? 0) >= 4.1);
+
+    filtered.sort(
+      (a, b) => (b.extrovertScore ?? 0) - (a.extrovertScore ?? 0)
     );
     return filtered;
   }
