@@ -41,15 +41,20 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
           </View>
 
           <Text className="text-xs text-slate-600 leading-5 mb-3">
-            Enter a Google Maps Platform API key (with{" "}
+            Enter a Google Maps Platform API key with{" "}
+            <Text className="font-semibold text-slate-800">
+              Maps JavaScript API
+            </Text>{" "}
+            and{" "}
             <Text className="font-semibold text-slate-800">
               Places API (New)
             </Text>{" "}
-            enabled) to load real-time nearby coffee shops, schools, malls, and
-            restaurants. Because Google&apos;s public Places API does not expose
-            proprietary Popular Times counts, FootTraffic combines live Google
-            venue data (open status, ratings, review volume) with time-of-day
-            crowd models.
+            enabled to pull live venues and render the Google Maps SDK +
+            HeatmapLayer. On Vercel, set{" "}
+            <Text className="font-semibold text-slate-800">
+              EXPO_PUBLIC_GOOGLE_MAPS_API_KEY
+            </Text>{" "}
+            in Project Settings → Environment Variables and redeploy.
           </Text>
 
           {lastError && (

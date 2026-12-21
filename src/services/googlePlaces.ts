@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import {
   Coordinates,
   PlaceCategory,
@@ -8,6 +9,7 @@ import {
   calculateDistanceKm,
   estimateCrowdForPlace,
 } from "./crowdEngine";
+import { searchPlacesViaGoogleSdk } from "./googleMapsSdk";
 
 const GOOGLE_PLACES_BASE = "https://places.googleapis.com/v1";
 
@@ -170,6 +172,19 @@ export async function fetchGooglePlacesTraffic(params: {
   radiusMeters?: number;
 }): Promise<{ places: PlaceTraffic[]; error?: string }> {
   const { apiKey, center, category, searchQuery, radiusMeters = 4500 } = params;
+
+  if (Platform.OS === "web") {
+    const sdkRes = await searchPlacesViaGoogleSdk({
+      apiKey,
+      center,
+      category,
+      searchQuery,
+      radiusMeters,
+    });
+    if (!sdkRes.error && sdkRes.places.length > 0) {
+      return sdkRes;
+    }
+  }
 
   const trimmedQuery = searchQuery?.trim();
   const catOption = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];

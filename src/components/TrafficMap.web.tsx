@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text } from "react-native";
+import { Text, View } from "react-native";
 import { getCrowdColor } from "../services/crowdEngine";
+import { loadGoogleMapsSdk } from "../services/googleMapsSdk.web";
 import { TrafficMapProps } from "./TrafficMap.types";
 
 declare global {
   interface Window {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     L?: any;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    google?: any;
   }
 }
 
@@ -82,131 +85,264 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
   places,
   selectedPlaceId,
   showHeatmap,
+  googleMapsApiKey,
   onSelectPlace,
   onRegionChange,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const mapRef = useRef<any>(null);
+  const leafletMapRef = useRef<any>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const layerGroupRef = useRef<any>(null);
-  const [mapReady, setMapReady] = useState(false);
+  const leafletGroupRef = useRef<any>(null);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const gmapRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const gmapMarkersRef = useRef<any[]>([]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const gmapHeatmapRef = useRef<any>(null);
+
+  const [mode, setMode] = useState<"leaflet" | "google">(
+    googleMapsApiKey?.trim() ? "google" : "leaflet"
+  );
+  const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    const wantsGoogle = Boolean(googleMapsApiKey?.trim());
+    setMode(wantsGoogle ? "google" : "leaflet");
+  }, [googleMapsApiKey]);
+
+  // Initialize either Google Maps JS SDK or Leaflet
+  useEffect(() => {
     let mounted = true;
-    ensureLeafletLoaded()
-      .then(() => {
-        if (!mounted || !containerRef.current || mapRef.current || !window.L) return;
-        const L = window.L;
-        const map = L.map(containerRef.current, {
-          center: [center.lat, center.lng],
-          zoom: 14,
-          zoomControl: false,
+    setReady(false);
+    setLoadError(null);
+
+    // Clean up previous instances
+    if (leafletMapRef.current) {
+      leafletMapRef.current.remove();
+      leafletMapRef.current = null;
+      leafletGroupRef.current = null;
+    }
+    if (gmapMarkersRef.current.length > 0) {
+      gmapMarkersRef.current.forEach((m) => m.setMap(null));
+      gmapMarkersRef.current = [];
+    }
+    if (gmapHeatmapRef.current) {
+      gmapHeatmapRef.current.setMap(null);
+      gmapHeatmapRef.current = null;
+    }
+    gmapRef.current = null;
+
+    if (mode === "google" && googleMapsApiKey?.trim()) {
+      loadGoogleMapsSdk(googleMapsApiKey.trim())
+        .then(() => {
+          if (!mounted || !containerRef.current || !window.google?.maps) return;
+          const google = window.google;
+          const map = new google.maps.Map(containerRef.current, {
+            center: { lat: center.lat, lng: center.lng },
+            zoom: 14,
+            disableDefaultUI: false,
+            mapTypeControl: false,
+            streetViewControl: false,
+            fullscreenControl: false,
+          });
+
+          map.addListener("idle", () => {
+            if (onRegionChange) {
+              const c = map.getCenter();
+              if (c) onRegionChange({ lat: c.lat(), lng: c.lng() });
+            }
+          });
+
+          gmapRef.current = map;
+          setReady(true);
+        })
+        .catch(() => {
+          // Fall back cleanly to Leaflet if Google Maps JS SDK fails
+          if (mounted) setMode("leaflet");
         });
+    } else {
+      ensureLeafletLoaded()
+        .then(() => {
+          if (!mounted || !containerRef.current || !window.L) return;
+          const L = window.L;
+          const map = L.map(containerRef.current, {
+            center: [center.lat, center.lng],
+            zoom: 14,
+            zoomControl: false,
+          });
 
-        L.control.zoom({ position: "bottomright" }).addTo(map);
-
-        L.tileLayer(
-          "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-          {
+          L.control.zoom({ position: "bottomright" }).addTo(map);
+          L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
             attribution: "&copy; OpenStreetMap contributors",
             maxZoom: 19,
-          }
-        ).addTo(map);
+          }).addTo(map);
 
-        map.on("moveend", () => {
-          if (onRegionChange) {
-            const c = map.getCenter();
-            onRegionChange({ lat: c.lat, lng: c.lng });
-          }
+          map.on("moveend", () => {
+            if (onRegionChange) {
+              const c = map.getCenter();
+              onRegionChange({ lat: c.lat, lng: c.lng });
+            }
+          });
+
+          leafletGroupRef.current = L.layerGroup().addTo(map);
+          leafletMapRef.current = map;
+          setReady(true);
+        })
+        .catch((err) => {
+          if (mounted) setLoadError(err.message);
         });
-
-        layerGroupRef.current = L.layerGroup().addTo(map);
-        mapRef.current = map;
-        setMapReady(true);
-      })
-      .catch((err) => {
-        if (mounted) setLoadError(err.message);
-      });
+    }
 
     return () => {
       mounted = false;
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [mode, googleMapsApiKey]);
 
-  // Re-center when center prop changes significantly
+  // Re-center map when center prop changes significantly
   useEffect(() => {
-    if (!mapReady || !mapRef.current) return;
-    const current = mapRef.current.getCenter();
-    const dist =
-      Math.abs(current.lat - center.lat) + Math.abs(current.lng - center.lng);
-    if (dist > 0.01) {
-      mapRef.current.setView([center.lat, center.lng], 14, { animate: true });
+    if (!ready) return;
+    if (mode === "google" && gmapRef.current) {
+      const c = gmapRef.current.getCenter();
+      if (c) {
+        const dist =
+          Math.abs(c.lat() - center.lat) + Math.abs(c.lng() - center.lng);
+        if (dist > 0.01) {
+          gmapRef.current.panTo({ lat: center.lat, lng: center.lng });
+        }
+      }
+    } else if (mode === "leaflet" && leafletMapRef.current) {
+      const current = leafletMapRef.current.getCenter();
+      const dist =
+        Math.abs(current.lat - center.lat) + Math.abs(current.lng - center.lng);
+      if (dist > 0.01) {
+        leafletMapRef.current.setView([center.lat, center.lng], 14, {
+          animate: true,
+        });
+      }
     }
-  }, [center.lat, center.lng, mapReady]);
+  }, [center.lat, center.lng, ready, mode]);
 
-  // Render heatmap circles + crowd pill markers
+  // Render markers & heatmap
   useEffect(() => {
-    if (!mapReady || !layerGroupRef.current || !window.L) return;
-    const L = window.L;
-    const group = layerGroupRef.current;
-    group.clearLayers();
+    if (!ready) return;
 
-    places.forEach((place) => {
-      const color = getCrowdColor(place.crowdTier);
-      const isSelected = place.id === selectedPlaceId;
+    if (mode === "google" && gmapRef.current && window.google?.maps) {
+      const google = window.google;
+      const map = gmapRef.current;
 
-      if (showHeatmap) {
-        // Outer soft traffic glow
-        const outerRadius = 110 + place.crowdLevel * 2.2;
-        L.circle([place.lat, place.lng], {
-          radius: outerRadius,
-          stroke: false,
-          fillColor: color,
-          fillOpacity: 0.14 + (place.crowdLevel / 100) * 0.22,
-          className: "ft-heat-blob",
-          interactive: false,
-        }).addTo(group);
-
-        // Inner core glow
-        L.circle([place.lat, place.lng], {
-          radius: outerRadius * 0.48,
-          stroke: false,
-          fillColor: color,
-          fillOpacity: 0.26 + (place.crowdLevel / 100) * 0.25,
-          className: "ft-heat-blob",
-          interactive: false,
-        }).addTo(group);
+      gmapMarkersRef.current.forEach((m) => m.setMap(null));
+      gmapMarkersRef.current = [];
+      if (gmapHeatmapRef.current) {
+        gmapHeatmapRef.current.setMap(null);
+        gmapHeatmapRef.current = null;
       }
 
-      const shortName =
-        place.name.length > 16 ? `${place.name.slice(0, 15)}…` : place.name;
+      if (showHeatmap && google.maps.visualization?.HeatmapLayer && places.length > 0) {
+        const heatData = places.map((p) => ({
+          location: new google.maps.LatLng(p.lat, p.lng),
+          weight: Math.max(0.2, p.crowdLevel / 25),
+        }));
+        gmapHeatmapRef.current = new google.maps.visualization.HeatmapLayer({
+          data: heatData,
+          radius: 48,
+          opacity: 0.65,
+          gradient: [
+            "rgba(16, 185, 129, 0)",
+            "rgba(16, 185, 129, 0.7)",
+            "rgba(245, 158, 11, 0.85)",
+            "rgba(249, 115, 22, 0.9)",
+            "rgba(239, 68, 68, 1)",
+          ],
+          map,
+        });
+      }
 
-      const icon = L.divIcon({
-        className: "ft-marker-wrapper",
-        html: `<div class="ft-pill ${isSelected ? "ft-pill-selected" : ""}" style="background-color:${color}">
-          <span>${place.crowdLevel}%</span>
-          ${isSelected ? `<span style="font-weight:500;opacity:0.95">${shortName}</span>` : ""}
-        </div>`,
-        iconSize: [isSelected ? 150 : 54, 30],
-        iconAnchor: [isSelected ? 75 : 27, 15],
+      places.forEach((place) => {
+        const color = getCrowdColor(place.crowdTier);
+        const isSelected = place.id === selectedPlaceId;
+        const marker = new google.maps.Marker({
+          position: { lat: place.lat, lng: place.lng },
+          map,
+          title: `${place.name} (${place.crowdLevel}%)`,
+          label: {
+            text: `${place.crowdLevel}%`,
+            color: "#ffffff",
+            fontSize: "11px",
+            fontWeight: "700",
+          },
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: isSelected ? 18 : 14,
+            fillColor: color,
+            fillOpacity: 1,
+            strokeColor: isSelected ? "#1a73e8" : "#ffffff",
+            strokeWeight: isSelected ? 3 : 2,
+          },
+          zIndex: isSelected ? 1000 : place.crowdLevel,
+        });
+        marker.addListener("click", () => onSelectPlace(place));
+        gmapMarkersRef.current.push(marker);
       });
+      return;
+    }
 
-      const marker = L.marker([place.lat, place.lng], {
-        icon,
-        zIndexOffset: isSelected ? 1000 : place.crowdLevel,
+    if (mode === "leaflet" && leafletGroupRef.current && window.L) {
+      const L = window.L;
+      const group = leafletGroupRef.current;
+      group.clearLayers();
+
+      places.forEach((place) => {
+        const color = getCrowdColor(place.crowdTier);
+        const isSelected = place.id === selectedPlaceId;
+
+        if (showHeatmap) {
+          const outerRadius = 110 + place.crowdLevel * 2.2;
+          L.circle([place.lat, place.lng], {
+            radius: outerRadius,
+            stroke: false,
+            fillColor: color,
+            fillOpacity: 0.14 + (place.crowdLevel / 100) * 0.22,
+            className: "ft-heat-blob",
+            interactive: false,
+          }).addTo(group);
+
+          L.circle([place.lat, place.lng], {
+            radius: outerRadius * 0.48,
+            stroke: false,
+            fillColor: color,
+            fillOpacity: 0.26 + (place.crowdLevel / 100) * 0.25,
+            className: "ft-heat-blob",
+            interactive: false,
+          }).addTo(group);
+        }
+
+        const shortName =
+          place.name.length > 16 ? `${place.name.slice(0, 15)}…` : place.name;
+
+        const icon = L.divIcon({
+          className: "ft-marker-wrapper",
+          html: `<div class="ft-pill ${isSelected ? "ft-pill-selected" : ""}" style="background-color:${color}">
+            <span>${place.crowdLevel}%</span>
+            ${isSelected ? `<span style="font-weight:500;opacity:0.95">${shortName}</span>` : ""}
+          </div>`,
+          iconSize: [isSelected ? 150 : 54, 30],
+          iconAnchor: [isSelected ? 75 : 27, 15],
+        });
+
+        const marker = L.marker([place.lat, place.lng], {
+          icon,
+          zIndexOffset: isSelected ? 1000 : place.crowdLevel,
+        });
+
+        marker.on("click", () => onSelectPlace(place));
+        marker.addTo(group);
       });
-
-      marker.on("click", () => onSelectPlace(place));
-      marker.addTo(group);
-    });
-  }, [places, selectedPlaceId, showHeatmap, mapReady, onSelectPlace]);
+    }
+  }, [places, selectedPlaceId, showHeatmap, ready, mode, onSelectPlace]);
 
   if (loadError) {
     return (

@@ -5,6 +5,7 @@ export interface TrafficMapProps {
   places: PlaceTraffic[];
   selectedPlaceId: string | null;
   showHeatmap: boolean;
+  googleMapsApiKey?: string;
   onSelectPlace: (place: PlaceTraffic) => void;
   onRegionChange?: (coords: Coordinates) => void;
 }

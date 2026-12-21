@@ -39,12 +39,25 @@ import {
 } from "./src/types/place";
 
 const ENV_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
+const STORAGE_KEY = "foottraffic_google_maps_api_key";
+
+function getInitialApiKey(): string {
+  if (ENV_API_KEY) return ENV_API_KEY;
+  if (typeof window !== "undefined" && window.localStorage) {
+    try {
+      return window.localStorage.getItem(STORAGE_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
 
 function FootTrafficScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 840;
 
-  const [apiKey, setApiKey] = useState<string>(ENV_API_KEY);
+  const [apiKey, setApiKey] = useState<string>(getInitialApiKey);
   const [center, setCenter] = useState<Coordinates>(DEFAULT_CENTER);
   const [areaLabel, setAreaLabel] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -281,6 +294,7 @@ function FootTrafficScreen() {
               places={displayedPlaces}
               selectedPlaceId={selectedPlaceId}
               showHeatmap={showHeatmap}
+              googleMapsApiKey={apiKey}
               onSelectPlace={handleSelectPlace}
               onRegionChange={handleRegionChange}
             />
@@ -437,7 +451,17 @@ function FootTrafficScreen() {
         visible={settingsOpen}
         currentKey={apiKey}
         lastError={apiError}
-        onSave={(k) => setApiKey(k)}
+        onSave={(k) => {
+          setApiKey(k);
+          if (typeof window !== "undefined" && window.localStorage) {
+            try {
+              if (k) window.localStorage.setItem(STORAGE_KEY, k);
+              else window.localStorage.removeItem(STORAGE_KEY);
+            } catch {
+              // ignore storage errors
+            }
+          }
+        }}
         onClose={() => setSettingsOpen(false)}
       />
     </SafeAreaView>
