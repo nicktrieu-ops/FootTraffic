@@ -317,12 +317,53 @@ export function estimateCrowdForPlace(params: {
   };
 }
 
+export function calculateIntrovertScore(place: PlaceTraffic): number {
+  // Quietness contributes up to 60 points (lower crowd = higher score)
+  const quietPoints = Math.max(0, 100 - place.crowdLevel) * 0.6;
+  // High Google rating contributes up to 35 points (4.0 -> 14, 4.5 -> 24.5, 5.0 -> 35)
+  const rating = place.rating ?? 4.2;
+  const ratingPoints = Math.max(0, Math.min(5, rating) - 3.3) * (35 / 1.7);
+  // Subtle hidden-gem bonus (+5) for places that aren't mega-crowded tourist traps
+  const gemBonus =
+    place.userRatingCount !== undefined &&
+    place.userRatingCount >= 25 &&
+    place.userRatingCount <= 1500
+      ? 5
+      : 0;
+  return Math.max(1, Math.min(99, Math.round(quietPoints + ratingPoints + gemBonus)));
+}
+
 export function sortAndFilterPlaces(
   places: PlaceTraffic[],
   preference: CrowdPreference,
-  maxCrowdFilter: number | null
+  maxCrowdFilter: number | null,
+  introvertMode = false
 ): PlaceTraffic[] {
-  let filtered = places;
+  let filtered = places.map((p) => ({
+    ...p,
+    introvertScore: calculateIntrovertScore(p),
+  }));
+
+  if (introvertMode) {
+    // Introverts mode: quiet spots (not a lot of people) that are highly rated on Google Maps
+    const hasRatings = filtered.some((p) => p.rating !== undefined);
+    const strict = filtered.filter(
+      (p) =>
+        p.crowdLevel <= 45 &&
+        (!hasRatings || (p.rating ?? 0) >= 4.4)
+    );
+    // If strict filter yields nothing (e.g. peak rush hour), relax crowd cap slightly so user still gets best quiet + high-rated spots
+    filtered =
+      strict.length > 0
+        ? strict
+        : filtered.filter((p) => !hasRatings || (p.rating ?? 0) >= 4.2);
+
+    filtered.sort(
+      (a, b) => (b.introvertScore ?? 0) - (a.introvertScore ?? 0)
+    );
+    return filtered;
+  }
+
   if (maxCrowdFilter !== null) {
     filtered = filtered.filter((p) => p.crowdLevel <= maxCrowdFilter);
   }

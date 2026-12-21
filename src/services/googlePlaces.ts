@@ -21,9 +21,18 @@ const FIELD_MASK = [
   "places.rating",
   "places.userRatingCount",
   "places.currentOpeningHours.openNow",
+  "places.regularOpeningHours.weekdayDescriptions",
   "places.types",
+  "places.primaryTypeDisplayName",
   "places.googleMapsUri",
   "places.priceLevel",
+  "places.editorialSummary",
+  "places.websiteUri",
+  "places.nationalPhoneNumber",
+  "places.photos",
+  "places.outdoorSeating",
+  "places.goodForGroups",
+  "places.businessStatus",
 ].join(",");
 
 interface GooglePlaceRaw {
@@ -34,9 +43,18 @@ interface GooglePlaceRaw {
   rating?: number;
   userRatingCount?: number;
   currentOpeningHours?: { openNow?: boolean };
+  regularOpeningHours?: { weekdayDescriptions?: string[] };
   types?: string[];
+  primaryTypeDisplayName?: { text?: string };
   googleMapsUri?: string;
   priceLevel?: string;
+  editorialSummary?: { text?: string };
+  websiteUri?: string;
+  nationalPhoneNumber?: string;
+  photos?: Array<{ name?: string }>;
+  outdoorSeating?: boolean;
+  goodForGroups?: boolean;
+  businessStatus?: string;
 }
 
 export interface GeocodedLocation {
@@ -167,10 +185,21 @@ function inferCategory(
   return "attraction";
 }
 
+function formatPriceLevel(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  if (raw.includes("FREE")) return "Free";
+  if (raw.includes("INEXPENSIVE")) return "$";
+  if (raw.includes("MODERATE")) return "$$";
+  if (raw.includes("VERY_EXPENSIVE")) return "$$$$";
+  if (raw.includes("EXPENSIVE")) return "$$$";
+  return undefined;
+}
+
 function mapGooglePlace(
   raw: GooglePlaceRaw,
   center: Coordinates,
-  requestedCategory: PlaceCategory
+  requestedCategory: PlaceCategory,
+  apiKey: string
 ): PlaceTraffic | null {
   if (!raw.location || !raw.displayName?.text) return null;
   const category = inferCategory(raw.types, requestedCategory);
@@ -187,6 +216,13 @@ function mapGooglePlace(
     lng: raw.location.longitude,
   };
 
+  const photoName = raw.photos?.[0]?.name;
+  const photoUrl = photoName
+    ? `${GOOGLE_PLACES_BASE}/${photoName}/media?maxWidthPx=480&key=${encodeURIComponent(
+        apiKey
+      )}`
+    : undefined;
+
   return {
     id: raw.id,
     name: raw.displayName.text,
@@ -197,7 +233,16 @@ function mapGooglePlace(
     rating: raw.rating,
     userRatingCount: raw.userRatingCount,
     isOpenNow: raw.currentOpeningHours?.openNow,
-    priceLevel: raw.priceLevel,
+    priceLevel: formatPriceLevel(raw.priceLevel),
+    primaryTypeLabel: raw.primaryTypeDisplayName?.text,
+    editorialSummary: raw.editorialSummary?.text,
+    websiteUri: raw.websiteUri,
+    phoneNumber: raw.nationalPhoneNumber,
+    photoUrl,
+    weekdayHours: raw.regularOpeningHours?.weekdayDescriptions,
+    outdoorSeating: raw.outdoorSeating,
+    goodForGroups: raw.goodForGroups,
+    businessStatus: raw.businessStatus,
     distanceKm: calculateDistanceKm(center, coords),
     source: "google_places",
     googleMapsUri: raw.googleMapsUri,
@@ -288,7 +333,7 @@ export async function fetchGooglePlacesTraffic(params: {
 
     const data = (await response.json()) as { places?: GooglePlaceRaw[] };
     const mapped = (data.places ?? [])
-      .map((raw) => mapGooglePlace(raw, center, category))
+      .map((raw) => mapGooglePlace(raw, center, category, apiKey))
       .filter((p): p is PlaceTraffic => p !== null);
 
     return { places: mapped };

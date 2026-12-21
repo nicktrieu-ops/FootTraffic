@@ -44,7 +44,11 @@ export function loadGoogleMapsSdk(apiKey: string): Promise<void> {
       if (window.google?.maps) {
         resolve();
       } else {
-        reject(new Error("Google Maps SDK loaded but window.google.maps is unavailable"));
+        reject(
+          new Error(
+            "Google Maps SDK loaded but window.google.maps is unavailable"
+          )
+        );
       }
     };
     script.onerror = () =>
@@ -91,6 +95,50 @@ function inferCategoryFromTypes(
   return "attraction";
 }
 
+function formatPriceLevel(raw?: string | number | null): string | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const s = String(raw).toUpperCase();
+  if (s.includes("FREE") || s === "0") return "Free";
+  if (s.includes("INEXPENSIVE") || s === "1") return "$";
+  if (s.includes("MODERATE") || s === "2") return "$$";
+  if (s.includes("VERY_EXPENSIVE") || s === "4") return "$$$$";
+  if (s.includes("EXPENSIVE") || s === "3") return "$$$";
+  return undefined;
+}
+
+const RICH_SDK_FIELDS = [
+  "id",
+  "displayName",
+  "formattedAddress",
+  "location",
+  "rating",
+  "userRatingCount",
+  "regularOpeningHours",
+  "types",
+  "primaryTypeDisplayName",
+  "googleMapsURI",
+  "priceLevel",
+  "websiteURI",
+  "nationalPhoneNumber",
+  "editorialSummary",
+  "photos",
+  "hasOutdoorSeating",
+  "isGoodForGroups",
+  "businessStatus",
+];
+
+const CORE_SDK_FIELDS = [
+  "id",
+  "displayName",
+  "formattedAddress",
+  "location",
+  "rating",
+  "userRatingCount",
+  "regularOpeningHours",
+  "types",
+  "googleMapsURI",
+];
+
 export async function searchPlacesViaGoogleSdk(params: {
   apiKey: string;
   center: Coordinates;
@@ -105,48 +153,44 @@ export async function searchPlacesViaGoogleSdk(params: {
     const google = window.google;
     const { Place } = await google.maps.importLibrary("places");
 
-    const fields = [
-      "id",
-      "displayName",
-      "formattedAddress",
-      "location",
-      "rating",
-      "userRatingCount",
-      "regularOpeningHours",
-      "types",
-      "googleMapsURI",
-    ];
-
     const catObj = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
     const trimmed = searchQuery?.trim();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let rawPlaces: any[] = [];
+    const runQuery = async (fields: string[]): Promise<any[]> => {
+      if (trimmed && trimmed.length > 0) {
+        const textQuery =
+          category === "all" ? trimmed : `${catObj.queryTerm} ${trimmed}`;
+        const { places } = await Place.searchByText({
+          textQuery,
+          fields,
+          maxResultCount: 20,
+          locationBias: {
+            center: { lat: center.lat, lng: center.lng },
+            radius: radiusMeters,
+          },
+        });
+        return places ?? [];
+      }
 
-    if (trimmed && trimmed.length > 0) {
-      const textQuery =
-        category === "all" ? trimmed : `${catObj.queryTerm} ${trimmed}`;
-      const { places } = await Place.searchByText({
-        textQuery,
-        fields,
-        maxResultCount: 20,
-        locationBias: {
-          center: { lat: center.lat, lng: center.lng },
-          radius: radiusMeters,
-        },
-      });
-      rawPlaces = places ?? [];
-    } else {
       const { places } = await Place.searchNearby({
         fields,
-        includedPrimaryTypes: catObj.googleTypes.slice(0, 5),
+        includedPrimaryTypes: catObj.googleTypes,
         maxResultCount: 20,
         locationRestriction: {
           center: { lat: center.lat, lng: center.lng },
           radius: radiusMeters,
         },
       });
-      rawPlaces = places ?? [];
+      return places ?? [];
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let rawPlaces: any[] = [];
+    try {
+      rawPlaces = await runQuery(RICH_SDK_FIELDS);
+    } catch {
+      rawPlaces = await runQuery(CORE_SDK_FIELDS);
     }
 
     const mapped: PlaceTraffic[] = [];
@@ -167,6 +211,15 @@ export async function searchPlacesViaGoogleSdk(params: {
         isOpenNow = undefined;
       }
 
+      let photoUrl: string | undefined = undefined;
+      try {
+        if (Array.isArray(p.photos) && p.photos.length > 0) {
+          photoUrl = p.photos[0].getURI?.({ maxWidth: 480 });
+        }
+      } catch {
+        photoUrl = undefined;
+      }
+
       const crowd = estimateCrowdForPlace({
         id: p.id,
         category: cat,
@@ -185,6 +238,22 @@ export async function searchPlacesViaGoogleSdk(params: {
         rating: p.rating ?? undefined,
         userRatingCount: p.userRatingCount ?? undefined,
         isOpenNow,
+        priceLevel: formatPriceLevel(p.priceLevel),
+        primaryTypeLabel: p.primaryTypeDisplayName ?? undefined,
+        editorialSummary: p.editorialSummary ?? undefined,
+        websiteUri: p.websiteURI ?? undefined,
+        phoneNumber: p.nationalPhoneNumber ?? undefined,
+        photoUrl,
+        weekdayHours: p.regularOpeningHours?.weekdayDescriptions ?? undefined,
+        outdoorSeating:
+          typeof p.hasOutdoorSeating === "boolean"
+            ? p.hasOutdoorSeating
+            : undefined,
+        goodForGroups:
+          typeof p.isGoodForGroups === "boolean"
+            ? p.isGoodForGroups
+            : undefined,
+        businessStatus: p.businessStatus ?? undefined,
         distanceKm: calculateDistanceKm(center, { lat, lng }),
         source: "google_places",
         googleMapsUri: p.googleMapsURI ?? undefined,

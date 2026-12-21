@@ -64,6 +64,7 @@ function FootTrafficScreen() {
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [category, setCategory] = useState<PlaceCategory>("all");
   const [preference, setPreference] = useState<CrowdPreference>("quiet");
+  const [introvertMode, setIntrovertMode] = useState<boolean>(false);
   const [maxCrowdFilter, setMaxCrowdFilter] = useState<number | null>(null);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [rawPlaces, setRawPlaces] = useState<PlaceTraffic[]>([]);
@@ -223,8 +224,9 @@ function FootTrafficScreen() {
   }, [apiKey, category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const displayedPlaces = useMemo(
-    () => sortAndFilterPlaces(rawPlaces, preference, maxCrowdFilter),
-    [rawPlaces, preference, maxCrowdFilter]
+    () =>
+      sortAndFilterPlaces(rawPlaces, preference, maxCrowdFilter, introvertMode),
+    [rawPlaces, preference, maxCrowdFilter, introvertMode]
   );
 
   const selectedPlace = useMemo(
@@ -306,6 +308,8 @@ function FootTrafficScreen() {
               <CrowdPreferenceBar
                 preference={preference}
                 onChangePreference={setPreference}
+                introvertMode={introvertMode}
+                onToggleIntrovertMode={() => setIntrovertMode((v) => !v)}
                 maxCrowdFilter={maxCrowdFilter}
                 onChangeMaxCrowd={setMaxCrowdFilter}
                 showHeatmap={showHeatmap}
@@ -318,6 +322,7 @@ function FootTrafficScreen() {
               places={displayedPlaces}
               selectedPlaceId={selectedPlaceId}
               preference={preference}
+              introvertMode={introvertMode}
               onSelectPlace={handleSelectPlace}
             />
           </View>
@@ -343,6 +348,7 @@ function FootTrafficScreen() {
                 places={displayedPlaces}
                 selectedPlaceId={selectedPlaceId}
                 preference={preference}
+                introvertMode={introvertMode}
                 onSelectPlace={handleSelectPlace}
               />
             </View>
@@ -401,6 +407,8 @@ function FootTrafficScreen() {
               <CrowdPreferenceBar
                 preference={preference}
                 onChangePreference={setPreference}
+                introvertMode={introvertMode}
+                onToggleIntrovertMode={() => setIntrovertMode((v) => !v)}
                 maxCrowdFilter={maxCrowdFilter}
                 onChangeMaxCrowd={setMaxCrowdFilter}
                 showHeatmap={showHeatmap}

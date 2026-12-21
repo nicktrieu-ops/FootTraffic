@@ -47,6 +47,17 @@ export interface PlaceTraffic {
   /** Whether this place came from live Google Places API or built-in sample data */
   source: "google_places" | "demo";
   googleMapsUri?: string;
+  primaryTypeLabel?: string;
+  editorialSummary?: string;
+  websiteUri?: string;
+  phoneNumber?: string;
+  photoUrl?: string;
+  weekdayHours?: string[];
+  outdoorSeating?: boolean;
+  goodForGroups?: boolean;
+  businessStatus?: string;
+  /** 0 - 100 score combining high rating + low crowd density */
+  introvertScore?: number;
 }
 
 export interface Coordinates {
