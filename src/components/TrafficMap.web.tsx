@@ -86,8 +86,10 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
   selectedPlaceId,
   showHeatmap,
   googleMapsApiKey,
+  searchPin,
   onSelectPlace,
   onRegionChange,
+  onMapClick,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -101,6 +103,17 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
   const gmapMarkersRef = useRef<any[]>([]);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const gmapHeatmapRef = useRef<any>(null);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const gmapPinRef = useRef<any[]>([]);
+
+  const onRegionChangeRef = useRef(onRegionChange);
+  const onMapClickRef = useRef(onMapClick);
+  useEffect(() => {
+    onRegionChangeRef.current = onRegionChange;
+  }, [onRegionChange]);
+  useEffect(() => {
+    onMapClickRef.current = onMapClick;
+  }, [onMapClick]);
 
   const [mode, setMode] = useState<"leaflet" | "google">(
     googleMapsApiKey?.trim() ? "google" : "leaflet"
@@ -129,6 +142,10 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
       gmapMarkersRef.current.forEach((m) => m.setMap(null));
       gmapMarkersRef.current = [];
     }
+    if (gmapPinRef.current.length > 0) {
+      gmapPinRef.current.forEach((o) => o.setMap(null));
+      gmapPinRef.current = [];
+    }
     if (gmapHeatmapRef.current) {
       gmapHeatmapRef.current.setMap(null);
       gmapHeatmapRef.current = null;
@@ -150,9 +167,19 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
           });
 
           map.addListener("idle", () => {
-            if (onRegionChange) {
-              const c = map.getCenter();
-              if (c) onRegionChange({ lat: c.lat(), lng: c.lng() });
+            const c = map.getCenter();
+            if (c && onRegionChangeRef.current) {
+              onRegionChangeRef.current({ lat: c.lat(), lng: c.lng() });
+            }
+          });
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          map.addListener("click", (e: any) => {
+            if (e?.latLng && onMapClickRef.current) {
+              onMapClickRef.current({
+                lat: e.latLng.lat(),
+                lng: e.latLng.lng(),
+              });
             }
           });
 
@@ -181,9 +208,19 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
           }).addTo(map);
 
           map.on("moveend", () => {
-            if (onRegionChange) {
+            if (onRegionChangeRef.current) {
               const c = map.getCenter();
-              onRegionChange({ lat: c.lat, lng: c.lng });
+              onRegionChangeRef.current({ lat: c.lat, lng: c.lng });
+            }
+          });
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          map.on("click", (e: any) => {
+            if (e?.latlng && onMapClickRef.current) {
+              onMapClickRef.current({
+                lat: e.latlng.lat,
+                lng: e.latlng.lng,
+              });
             }
           });
 
@@ -236,9 +273,40 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
 
       gmapMarkersRef.current.forEach((m) => m.setMap(null));
       gmapMarkersRef.current = [];
+      gmapPinRef.current.forEach((o) => o.setMap(null));
+      gmapPinRef.current = [];
       if (gmapHeatmapRef.current) {
         gmapHeatmapRef.current.setMap(null);
         gmapHeatmapRef.current = null;
+      }
+
+      if (searchPin) {
+        const ring = new google.maps.Circle({
+          center: { lat: searchPin.lat, lng: searchPin.lng },
+          radius: 450,
+          strokeColor: "#1a73e8",
+          strokeOpacity: 0.45,
+          strokeWeight: 1.5,
+          fillColor: "#1a73e8",
+          fillOpacity: 0.06,
+          clickable: false,
+          map,
+        });
+        const dot = new google.maps.Marker({
+          position: { lat: searchPin.lat, lng: searchPin.lng },
+          map,
+          clickable: false,
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: 7,
+            fillColor: "#1a73e8",
+            fillOpacity: 1,
+            strokeColor: "#ffffff",
+            strokeWeight: 2.5,
+          },
+          zIndex: 900,
+        });
+        gmapPinRef.current = [ring, dot];
       }
 
       if (showHeatmap && google.maps.visualization?.HeatmapLayer && places.length > 0) {
@@ -295,6 +363,27 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
       const group = leafletGroupRef.current;
       group.clearLayers();
 
+      if (searchPin) {
+        L.circle([searchPin.lat, searchPin.lng], {
+          radius: 450,
+          color: "#1a73e8",
+          weight: 1.5,
+          opacity: 0.5,
+          fillColor: "#1a73e8",
+          fillOpacity: 0.06,
+          interactive: false,
+        }).addTo(group);
+
+        L.circleMarker([searchPin.lat, searchPin.lng], {
+          radius: 7,
+          color: "#ffffff",
+          weight: 2.5,
+          fillColor: "#1a73e8",
+          fillOpacity: 1,
+          interactive: false,
+        }).addTo(group);
+      }
+
       places.forEach((place) => {
         const color = getCrowdColor(place.crowdTier);
         const isSelected = place.id === selectedPlaceId;
@@ -338,11 +427,17 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
           zIndexOffset: isSelected ? 1000 : place.crowdLevel,
         });
 
-        marker.on("click", () => onSelectPlace(place));
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        marker.on("click", (e: any) => {
+          if (e?.originalEvent) {
+            L.DomEvent.stopPropagation(e.originalEvent);
+          }
+          onSelectPlace(place);
+        });
         marker.addTo(group);
       });
     }
-  }, [places, selectedPlaceId, showHeatmap, ready, mode, onSelectPlace]);
+  }, [places, selectedPlaceId, showHeatmap, searchPin, ready, mode, onSelectPlace]);
 
   if (loadError) {
     return (

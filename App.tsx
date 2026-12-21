@@ -74,6 +74,7 @@ function FootTrafficScreen() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [showSearchAreaBtn, setShowSearchAreaBtn] = useState<boolean>(false);
+  const [searchPin, setSearchPin] = useState<Coordinates | null>(null);
   const pendingRegionRef = useRef<Coordinates>(DEFAULT_CENTER);
 
   const loadPlaces = useCallback(
@@ -83,6 +84,7 @@ function FootTrafficScreen() {
       cat?: PlaceCategory;
       isNewSearch?: boolean;
       overrideLabel?: string;
+      fromMapClick?: boolean;
     }) => {
       let targetCenter = opts?.targetCenter ?? center;
       const q = (opts?.query ?? searchQuery).trim();
@@ -99,6 +101,7 @@ function FootTrafficScreen() {
           center: targetCenter,
           category: cat,
           searchQuery: q,
+          radiusMeters: opts?.fromMapClick ? 2200 : 4500,
         });
         setIsLoading(false);
 
@@ -155,13 +158,14 @@ function FootTrafficScreen() {
         return;
       }
 
-      // If user panned to a new region outside SF or switched categories there
+      // If user clicked an area on the map or panned outside default region
       const distFromDefault = calculateDistanceKm(DEFAULT_CENTER, targetCenter);
-      if (distFromDefault > 5) {
+      if (opts?.fromMapClick || distFromDefault > 5) {
         setIsLoading(true);
         const osmPlaces = await fetchOsmPlacesTraffic({
           center: targetCenter,
           category: cat,
+          radiusMeters: opts?.fromMapClick ? 1800 : 2600,
           locationLabel: label,
         });
         setIsLoading(false);
@@ -271,10 +275,27 @@ function FootTrafficScreen() {
 
   const handleSearchThisArea = () => {
     const next = pendingRegionRef.current;
+    setSearchPin(null);
     setCenter(next);
     setAreaLabel(undefined);
     loadPlaces({ targetCenter: next, query: "", overrideLabel: undefined });
   };
+
+  const handleMapClick = useCallback(
+    (coords: Coordinates) => {
+      setSearchPin(coords);
+      setCenter(coords);
+      setSelectedPlaceId(null);
+      setAreaLabel("selected area");
+      loadPlaces({
+        targetCenter: coords,
+        query: "",
+        overrideLabel: "selected area",
+        fromMapClick: true,
+      });
+    },
+    [loadPlaces]
+  );
 
   return (
     <SafeAreaView className="flex-1 bg-white" edges={["top", "left", "right"]}>
@@ -296,7 +317,10 @@ function FootTrafficScreen() {
               <SearchBarPill
                 searchQuery={searchQuery}
                 onChangeSearch={setSearchQuery}
-                onSubmitSearch={() => loadPlaces({ isNewSearch: true })}
+                onSubmitSearch={() => {
+                  setSearchPin(null);
+                  loadPlaces({ isNewSearch: true });
+                }}
                 onLocateMe={handleLocateMe}
                 isLiveGoogle={apiKey.trim().length > 0 && !apiError}
                 onOpenSettings={() => setSettingsOpen(true)}
@@ -337,8 +361,10 @@ function FootTrafficScreen() {
               selectedPlaceId={selectedPlaceId}
               showHeatmap={showHeatmap}
               googleMapsApiKey={apiKey}
+              searchPin={searchPin}
               onSelectPlace={handleSelectPlace}
               onRegionChange={handleRegionChange}
+              onMapClick={handleMapClick}
             />
           )}
 

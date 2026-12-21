@@ -9,8 +9,10 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
   places,
   selectedPlaceId,
   showHeatmap,
+  searchPin,
   onSelectPlace,
   onRegionChange,
+  onMapClick,
 }) => {
   const mapRef = useRef<MapView | null>(null);
 
@@ -45,7 +47,20 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         showsUserLocation
         showsMyLocationButton={false}
         onRegionChangeComplete={handleRegionChangeComplete}
+        onPress={(e) => {
+          const { latitude, longitude } = e.nativeEvent.coordinate;
+          onMapClick?.({ lat: latitude, lng: longitude });
+        }}
       >
+        {searchPin && (
+          <Circle
+            center={{ latitude: searchPin.lat, longitude: searchPin.lng }}
+            radius={450}
+            strokeWidth={1.5}
+            strokeColor="rgba(26, 115, 232, 0.55)"
+            fillColor="rgba(26, 115, 232, 0.08)"
+          />
+        )}
         {places.map((place) => {
           const color = getCrowdColor(place.crowdTier);
           const isSelected = place.id === selectedPlaceId;
