@@ -6,7 +6,11 @@ import {
   crowdLevelToCommunityStatus,
   getCommunityStatusMeta,
 } from "../services/communityReports";
-import { getCrowdColor, getCrowdLabel } from "../services/crowdEngine";
+import {
+  getCrowdColor,
+  getCrowdLabel,
+  inferOpenNowByCategory,
+} from "../services/crowdEngine";
 import { CommunityCrowdStatus, PlaceTraffic } from "../types/place";
 
 interface PlaceDetailSheetProps {
@@ -41,6 +45,7 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   const color = getCrowdColor(place.crowdTier);
   const label = getCrowdLabel(place.crowdTier);
   const currentHour = new Date().getHours();
+  const isOpen = place.isOpenNow ?? inferOpenNowByCategory(place.category);
   const isIntrovertGem =
     place.crowdLevel <= 45 && (place.rating ?? 0) >= 4.4;
   const isExtrovertHotspot = place.crowdLevel >= extrovertMinCrowd;
@@ -106,6 +111,21 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
             </View>
 
             <View className="flex-row items-center flex-wrap gap-1.5 mt-1">
+              <View className="flex-row items-center">
+                <View
+                  className={`w-1.5 h-1.5 rounded-full mr-1 ${
+                    isOpen ? "bg-[#188038]" : "bg-[#d93025]"
+                  }`}
+                />
+                <Text
+                  className={`text-xs font-semibold ${
+                    isOpen ? "text-[#188038]" : "text-[#d93025]"
+                  }`}
+                >
+                  {isOpen ? "Open" : "Closed"}
+                </Text>
+              </View>
+              <Text className="text-xs text-[#70757a]">·</Text>
               {place.rating !== undefined && (
                 <View className="flex-row items-center">
                   <Text className="text-xs font-medium text-[#202124]">

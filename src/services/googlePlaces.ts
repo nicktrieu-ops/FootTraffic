@@ -8,6 +8,7 @@ import {
   CATEGORIES,
   calculateDistanceKm,
   estimateCrowdForPlace,
+  inferOpenNowByCategory,
 } from "./crowdEngine";
 import { searchPlacesViaGoogleSdk } from "./googleMapsSdk";
 
@@ -470,10 +471,11 @@ export async function fetchOsmPlacesTraffic(params: {
 
         const cat = mapOsmTagsToCategory(el.tags, category);
         const id = `osm-${el.id}`;
+        const inferredOpen = inferOpenNowByCategory(cat);
         const crowd = estimateCrowdForPlace({
           id,
           category: cat,
-          isOpenNow: true,
+          isOpenNow: inferredOpen,
         });
 
         const street = [el.tags?.["addr:housenumber"], el.tags?.["addr:street"]]
@@ -491,7 +493,7 @@ export async function fetchOsmPlacesTraffic(params: {
           address,
           lat,
           lng,
-          isOpenNow: true,
+          isOpenNow: inferredOpen,
           distanceKm: calculateDistanceKm(center, { lat, lng }),
           source: "demo",
           ...crowd,
@@ -549,10 +551,11 @@ export async function fetchOsmPlacesTraffic(params: {
           it.display_name?.split(",").slice(1, 3).join(",").trim() ||
           locationLabel ||
           `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        const inferredOpen = inferOpenNowByCategory(fallbackCat);
         const crowd = estimateCrowdForPlace({
           id: `nom-${it.place_id}`,
           category: fallbackCat,
-          isOpenNow: true,
+          isOpenNow: inferredOpen,
         });
         return {
           id: `nom-${it.place_id}`,
@@ -561,7 +564,7 @@ export async function fetchOsmPlacesTraffic(params: {
           address,
           lat,
           lng,
-          isOpenNow: true,
+          isOpenNow: inferredOpen,
           distanceKm: calculateDistanceKm(center, { lat, lng }),
           source: "demo" as const,
           ...crowd,
@@ -814,12 +817,13 @@ export function getDemoPlacesTraffic(params: {
   }).map((seed) => {
     const lat = center.lat + seed.dLat;
     const lng = center.lng + seed.dLng;
+    const inferredOpen = inferOpenNowByCategory(seed.category);
     const crowd = estimateCrowdForPlace({
       id: `${seed.id}-${center.lat.toFixed(2)}`,
       category: seed.category,
       rating: seed.rating,
       userRatingCount: seed.userRatingCount,
-      isOpenNow: seed.isOpenNow,
+      isOpenNow: inferredOpen,
     });
 
     const catLabel =
@@ -838,7 +842,7 @@ export function getDemoPlacesTraffic(params: {
       lng,
       rating: seed.rating,
       userRatingCount: seed.userRatingCount,
-      isOpenNow: seed.isOpenNow,
+      isOpenNow: inferredOpen,
       distanceKm: calculateDistanceKm(center, { lat, lng }),
       source: "demo",
       ...crowd,

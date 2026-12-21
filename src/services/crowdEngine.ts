@@ -220,6 +220,38 @@ export function calculateDistanceKm(a: Coordinates, b: Coordinates): number {
   return R * 2 * Math.atan2(Math.sqrt(c), Math.sqrt(1 - c));
 }
 
+export function inferOpenNowByCategory(
+  category: Exclude<PlaceCategory, "all">,
+  now: Date = new Date()
+): boolean {
+  const hour = now.getHours();
+  const day = now.getDay();
+  const isWeekend = day === 0 || day === 6;
+
+  switch (category) {
+    case "coffee":
+      return hour >= 6 && hour < 21;
+    case "restaurant":
+      return hour >= 10 && hour < 23;
+    case "mall":
+      return hour >= 9 && hour < 22;
+    case "school":
+      return !isWeekend && hour >= 7 && hour < 17;
+    case "museum":
+      return hour >= 9 && hour < 18;
+    case "library":
+      return hour >= 9 && hour < 20;
+    case "gym":
+      return hour >= 5 && hour < 23;
+    case "nightlife":
+      return hour >= 17 || hour < 2;
+    case "park":
+    case "transit":
+    case "attraction":
+      return hour >= 6 && hour < 23;
+  }
+}
+
 export function estimateCrowdForPlace(params: {
   id: string;
   category: Exclude<PlaceCategory, "all">;

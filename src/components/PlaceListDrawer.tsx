@@ -6,6 +6,7 @@ import {
   crowdLevelToCommunityStatus,
   getCommunityStatusMeta,
 } from "../services/communityReports";
+import { inferOpenNowByCategory } from "../services/crowdEngine";
 import {
   CommunityCrowdStatus,
   CrowdPreference,
@@ -110,6 +111,8 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
             const communityMeta = getCommunityStatusMeta(communityStatus);
             const isReporting = reportingId === item.id;
             const isChecking = checkingLiveId === item.id;
+            const isOpen =
+              item.isOpenNow ?? inferOpenNowByCategory(item.category);
 
             return (
               <Pressable
@@ -150,6 +153,21 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
                     </View>
 
                     <View className="flex-row items-center flex-wrap mt-0.5 gap-1.5">
+                      <View className="flex-row items-center">
+                        <View
+                          className={`w-1.5 h-1.5 rounded-full mr-1 ${
+                            isOpen ? "bg-[#188038]" : "bg-[#d93025]"
+                          }`}
+                        />
+                        <Text
+                          className={`text-xs font-semibold ${
+                            isOpen ? "text-[#188038]" : "text-[#d93025]"
+                          }`}
+                        >
+                          {isOpen ? "Open" : "Closed"}
+                        </Text>
+                      </View>
+                      <Text className="text-xs text-[#70757a]">·</Text>
                       <Text className="text-xs text-[#70757a] capitalize">
                         {item.primaryTypeLabel ?? item.category}
                       </Text>

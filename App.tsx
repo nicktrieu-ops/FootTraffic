@@ -45,6 +45,7 @@ import {
   calculateDistanceKm,
   estimateCrowdForPlace,
   getCrowdTier,
+  inferOpenNowByCategory,
   sortAndFilterPlaces,
 } from "./src/services/crowdEngine";
 import {
@@ -88,10 +89,11 @@ function mapProxyVenuesToTraffic(
   center: Coordinates
 ): PlaceTraffic[] {
   return venues.map((v) => {
+    const inferredOpen = inferOpenNowByCategory(v.category);
     const crowd = estimateCrowdForPlace({
       id: v.id,
       category: v.category,
-      isOpenNow: true,
+      isOpenNow: inferredOpen,
     });
     return {
       id: v.id,
@@ -100,7 +102,7 @@ function mapProxyVenuesToTraffic(
       address: v.address,
       lat: v.lat,
       lng: v.lng,
-      isOpenNow: true,
+      isOpenNow: inferredOpen,
       distanceKm: calculateDistanceKm(center, { lat: v.lat, lng: v.lng }),
       source: "osm_proxy",
       googleMapsUri: v.googleMapsDeepLink,
@@ -609,12 +611,13 @@ function FootTrafficScreen() {
         setSelectedSavedOverride(null);
         setSelectedPlaceId(existing.id);
       } else {
+        const inferredOpen = inferOpenNowByCategory(item.category);
         const crowd = estimateCrowdForPlace({
           id: item.id,
           category: item.category,
           rating: item.rating,
           userRatingCount: item.userRatingCount,
-          isOpenNow: true,
+          isOpenNow: inferredOpen,
         });
         const rebuilt: PlaceTraffic = {
           id: item.id,
@@ -625,7 +628,7 @@ function FootTrafficScreen() {
           lng: item.lng,
           rating: item.rating,
           userRatingCount: item.userRatingCount,
-          isOpenNow: true,
+          isOpenNow: inferredOpen,
           distanceKm: calculateDistanceKm(center, {
             lat: item.lat,
             lng: item.lng,
