@@ -1308,21 +1308,30 @@ function FootTrafficScreen() {
   );
 }
 
+function detectAdminRoute(): boolean {
+  if (typeof window === "undefined") return false;
+  const path = window.location?.pathname ?? "";
+  const hash = window.location?.hash ?? "";
+  const search = window.location?.search ?? "";
+  return (
+    path.startsWith("/admin") ||
+    hash.startsWith("#/admin") ||
+    search.includes("admin=1")
+  );
+}
+
 export default function App() {
-  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
-    if (typeof window !== "undefined" && window.location?.pathname) {
-      return window.location.pathname.startsWith("/admin");
-    }
-    return false;
-  });
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(detectAdminRoute);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const onPopState = () => {
-      setIsAdminRoute(window.location.pathname.startsWith("/admin"));
+    const onRouteChange = () => setIsAdminRoute(detectAdminRoute());
+    window.addEventListener("popstate", onRouteChange);
+    window.addEventListener("hashchange", onRouteChange);
+    return () => {
+      window.removeEventListener("popstate", onRouteChange);
+      window.removeEventListener("hashchange", onRouteChange);
     };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
   const handleBackToMap = () => {
