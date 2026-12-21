@@ -1,0 +1,146 @@
+import React from "react";
+import { FlatList, Pressable, Text, View } from "react-native";
+import { Feather } from "@expo/vector-icons";
+import { getCrowdColor, getCrowdLabel } from "../services/crowdEngine";
+import { CrowdPreference, PlaceTraffic } from "../types/place";
+
+interface PlaceListDrawerProps {
+  places: PlaceTraffic[];
+  selectedPlaceId: string | null;
+  preference: CrowdPreference;
+  onSelectPlace: (place: PlaceTraffic) => void;
+}
+
+export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
+  places,
+  selectedPlaceId,
+  preference,
+  onSelectPlace,
+}) => {
+  const heading =
+    preference === "quiet"
+      ? "Quietest spots nearby"
+      : preference === "lively"
+        ? "Liveliest hotspots"
+        : "Balanced crowd spots";
+
+  return (
+    <View className="flex-1 bg-white">
+      <View className="px-4 py-2.5 border-b border-slate-100 flex-row items-center justify-between">
+        <Text className="text-xs font-semibold text-[#5f6368] uppercase tracking-wider">
+          {heading}
+        </Text>
+        <Text className="text-xs font-medium text-[#5f6368]">
+          {places.length} {places.length === 1 ? "result" : "results"}
+        </Text>
+      </View>
+
+      {places.length === 0 ? (
+        <View className="flex-1 items-center justify-center p-6">
+          <Feather name="wind" size={28} color="#9aa0a6" />
+          <Text className="text-sm font-medium text-[#3c4043] mt-2 text-center">
+            No spots match this crowd filter
+          </Text>
+          <Text className="text-xs text-[#70757a] mt-1 text-center">
+            Try clearing the &quot;≤ 35% Quiet&quot; cap or switching categories.
+          </Text>
+        </View>
+      ) : (
+        <FlatList
+          data={places}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => {
+            const color = getCrowdColor(item.crowdTier);
+            const label = getCrowdLabel(item.crowdTier);
+            const selected = item.id === selectedPlaceId;
+
+            return (
+              <Pressable
+                onPress={() => onSelectPlace(item)}
+                className={`px-4 py-3.5 border-b border-slate-100 ${
+                  selected ? "bg-[#e8f0fe]/60" : "bg-white active:bg-slate-50"
+                }`}
+              >
+                <View className="flex-row items-start justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text
+                      className="text-[15px] font-medium text-[#202124]"
+                      numberOfLines={1}
+                    >
+                      {item.name}
+                    </Text>
+
+                    <View className="flex-row items-center mt-0.5 gap-1.5">
+                      {item.rating !== undefined && (
+                        <View className="flex-row items-center">
+                          <Text className="text-xs font-medium text-[#202124]">
+                            {item.rating.toFixed(1)}
+                          </Text>
+                          <Text className="text-xs text-[#fbbc04] mx-0.5">
+                            ★
+                          </Text>
+                          {item.userRatingCount !== undefined && (
+                            <Text className="text-xs text-[#70757a]">
+                              ({item.userRatingCount.toLocaleString()})
+                            </Text>
+                          )}
+                        </View>
+                      )}
+                      <Text className="text-xs text-[#70757a]">·</Text>
+                      <Text className="text-xs text-[#70757a] capitalize">
+                        {item.category}
+                      </Text>
+                      <Text className="text-xs text-[#70757a]">·</Text>
+                      <Text className="text-xs text-[#70757a]">
+                        {item.distanceKm.toFixed(1)} km
+                      </Text>
+                    </View>
+
+                    <Text
+                      className="text-xs text-[#70757a] mt-0.5"
+                      numberOfLines={1}
+                    >
+                      {item.address}
+                    </Text>
+
+                    <View className="flex-row items-center mt-1.5 gap-2">
+                      {item.isOpenNow !== undefined && (
+                        <Text
+                          className={`text-xs font-medium ${
+                            item.isOpenNow
+                              ? "text-[#188038]"
+                              : "text-[#d93025]"
+                          }`}
+                        >
+                          {item.isOpenNow ? "Open" : "Closed"}
+                        </Text>
+                      )}
+                      <Text className="text-xs text-[#70757a]">
+                        · Quietest {item.quietestWindow}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View
+                    className="px-2.5 py-1.5 rounded-xl items-center min-w-[64px]"
+                    style={{ backgroundColor: `${color}18` }}
+                  >
+                    <Text className="text-sm font-bold" style={{ color }}>
+                      {item.crowdLevel}%
+                    </Text>
+                    <Text
+                      className="text-[10px] font-semibold"
+                      style={{ color }}
+                    >
+                      {label}
+                    </Text>
+                  </View>
+                </View>
+              </Pressable>
+            );
+          }}
+        />
+      )}
+    </View>
+  );
+};
