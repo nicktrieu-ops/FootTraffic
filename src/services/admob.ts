@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { INTERSTITIAL_EVERY_N_SEARCHES } from "./monetization";
 
 // Official Google AdMob test ad unit IDs (override via env vars for App Store / Play Store production)
 export const ADMOB_BANNER_UNIT_ID =
@@ -83,4 +84,31 @@ export async function showNativeRewardedAd(): Promise<{
       resolve({ rewarded: false, useWebFallback: true });
     }
   });
+}
+
+// ---- Interstitial (free tier only, max 1 per INTERSTITIAL_EVERY_N_SEARCHES searches) ----
+export const ADMOB_INTERSTITIAL_UNIT_ID =
+  Platform.OS === "ios"
+    ? process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_IOS ?? "ca-app-pub-3940256099942544/4411468910"
+    : process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_ANDROID ??
+      "ca-app-pub-3940256099942544/1033173712";
+
+let searchCounter = 0;
+
+export async function maybeShowInterstitial(tier: "free" | "pro"): Promise<boolean> {
+  if (tier !== "free") return false; // Pro: zero ads
+  searchCounter += 1;
+  if (searchCounter % INTERSTITIAL_EVERY_N_SEARCHES !== 0) return false;
+  const admob = getNativeAdMobModule();
+  if (!admob?.InterstitialAd) return false; // web: no interstitials
+  try {
+    const ad = admob.InterstitialAd.createForAdRequest(ADMOB_INTERSTITIAL_UNIT_ID, {
+      requestNonPersonalizedAdsOnly: true,
+    });
+    ad.addAdEventListener(admob.AdEventType.LOADED, () => ad.show());
+    ad.load();
+    return true;
+  } catch {
+    return false;
+  }
 }

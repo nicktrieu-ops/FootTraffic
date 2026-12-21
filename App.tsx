@@ -10,6 +10,8 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { Feather } from "@expo/vector-icons";
+import { maybeShowInterstitial } from "./src/services/admob";
+import { consumeBonusCredit } from "./src/services/quietScore";
 import { AdBanner } from "./src/components/AdBanner";
 import { AdminDashboard } from "./src/components/AdminDashboard";
 import { CrowdPreferenceBar } from "./src/components/CrowdPreferenceBar";
@@ -199,6 +201,11 @@ function FootTrafficScreen() {
       const cat = opts?.cat ?? category;
       let label = opts?.overrideLabel ?? areaLabel;
       const radius = opts?.radiusMeters ?? (opts?.fromMapClick ? 1800 : 2500);
+
+      if (opts?.isNewSearch) {
+        // Free tier only: max 1 interstitial per INTERSTITIAL_EVERY_N_SEARCHES searches
+        void maybeShowInterstitial(loadUserTier());
+      }
 
       if (opts?.isNewSearch && q.length > 0) {
         setIsLoading(true);
@@ -520,6 +527,11 @@ function FootTrafficScreen() {
   const handleCheckLiveTraffic = useCallback(
     (place: PlaceTraffic) => {
       if (userTier === "free") {
+        // Vibe Check credits earned by community check-ins unlock one live check
+        if (consumeBonusCredit()) {
+          executeLiveTrafficLookup(place, `bonus-credit-${Date.now()}`);
+          return;
+        }
         setUnlockModalReason(null);
         setUnlockModalPlace(place);
         return;

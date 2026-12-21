@@ -1,7 +1,15 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { buildFreeGoogleMapsDeepLink } from "../services/backendProxy";
+import { buildFreeGoogleMapsDeepLink, submitCheckinViaProxy } from "../services/backendProxy";
+import {
+  computeQuietScore,
+  loadCheckins,
+  saveCheckin,
+  VIBE_OPTIONS,
+  vibeToCommunityStatus,
+  VibeLevel,
+} from "../services/quietScore";
 import {
   crowdLevelToCommunityStatus,
   getCommunityStatusMeta,
@@ -54,10 +62,42 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   onClose,
 }) => {
   const [showReportPicker, setShowReportPicker] = useState(false);
+  const [soloSeating, setSoloSeating] = useState(true);
+  const [vibeMsg, setVibeMsg] = useState<string | null>(null);
+  const [checkinTick, setCheckinTick] = useState(0);
   const todayJsDay = new Date().getDay();
   const [selectedDay, setSelectedDay] = useState<number>(todayJsDay);
   const [showDayPicker, setShowDayPicker] = useState(false);
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
+
+  const quiet = useMemo(
+    () =>
+      computeQuietScore({
+        category: place.category,
+        checkins: loadCheckins().filter((c) => c.venueId === place.id),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [place.id, place.category, checkinTick]
+  );
+
+  const submitVibe = (level: VibeLevel) => {
+    const res = saveCheckin({
+      venueId: place.id,
+      level,
+      soloFriendly: soloSeating,
+      createdAt: Date.now(),
+    });
+    onReportCrowd(place.id, vibeToCommunityStatus(level));
+    submitCheckinViaProxy(place.id, level, soloSeating).catch(() => {});
+    setCheckinTick((t) => t + 1);
+    setShowReportPicker(false);
+    setVibeMsg(
+      res.awarded
+        ? `Thanks! +1 Live Check credit (${res.credits} banked)`
+        : "Thanks! Vibe updated (credit already earned for this spot recently)"
+    );
+    setTimeout(() => setVibeMsg(null), 4000);
+  };
 
   const label = getCrowdLabel(place.crowdTier);
   const currentHour = new Date().getHours();
@@ -252,42 +292,67 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
               onPress={() => setShowReportPicker((v) => !v)}
               className="px-2.5 py-1 rounded-full bg-white border border-slate-200 active:bg-slate-100 flex-row items-center"
             >
-              <Feather name="users" size={11} color="#1a73e8" />
+              <Feather name="check-circle" size={11} color="#1a73e8" />
               <Text className="text-[11px] font-medium text-[#1a73e8] ml-1">
-                Report Current Crowd
+                Submit Vibe Check
               </Text>
             </Pressable>
           </View>
 
+          {/* Quiet Score + tags (zero API cost estimate) */}
+          <View className="flex-row flex-wrap items-center gap-1.5 mt-2.5">
+            <View className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200">
+              <Text className="text-[11px] font-bold text-emerald-800">
+                Quiet Score {quiet.quietScore}%
+              </Text>
+            </View>
+            {quiet.tags.map((t) => (
+              <View key={t} className="px-2 py-0.5 rounded-full bg-white border border-slate-200">
+                <Text className="text-[10px] font-medium text-[#3c4043]">{t}</Text>
+              </View>
+            ))}
+            <Text className="text-[10px] text-[#70757a]">
+              {quiet.checkinCount > 0
+                ? `${quiet.checkinCount} recent check-in${quiet.checkinCount > 1 ? "s" : ""}`
+                : "Estimated"}
+            </Text>
+          </View>
+
           {showReportPicker && (
-            <View className="flex-row gap-2 mt-2.5 pt-2.5 border-t border-slate-200/70">
-              {REPORT_OPTIONS.map((opt) => {
-                const active = communityStatus === opt.id;
-                return (
+            <View className="mt-2.5 pt-2.5 border-t border-slate-200/70">
+              <Text className="text-[11px] text-[#5f6368] mb-1.5">
+                How is it right now? Tap one to submit (+1 Live Check credit)
+              </Text>
+              <View className="flex-row gap-2">
+                {VIBE_OPTIONS.map((opt) => (
                   <Pressable
                     key={opt.id}
-                    onPress={() => {
-                      onReportCrowd(place.id, opt.id);
-                      setShowReportPicker(false);
-                    }}
-                    className={`flex-1 py-1.5 rounded-full items-center border ${
-                      active ? "border-transparent" : "bg-white border-slate-200"
-                    }`}
-                    style={
-                      active ? { backgroundColor: opt.color } : undefined
-                    }
+                    onPress={() => submitVibe(opt.id)}
+                    className="flex-1 py-1.5 rounded-full items-center border border-slate-200 bg-white active:bg-slate-100"
                   >
-                    <Text
-                      className={`text-xs font-semibold ${
-                        active ? "text-white" : "text-[#3c4043]"
-                      }`}
-                    >
+                    <Text className="text-xs font-semibold" style={{ color: opt.color }}>
                       {opt.label}
                     </Text>
                   </Pressable>
-                );
-              })}
+                ))}
+              </View>
+              <Pressable
+                onPress={() => setSoloSeating((v) => !v)}
+                className="flex-row items-center mt-2"
+              >
+                <Feather
+                  name={soloSeating ? "check-square" : "square"}
+                  size={14}
+                  color="#1a73e8"
+                />
+                <Text className="text-[11px] text-[#3c4043] ml-1.5">
+                  Solo-friendly seating available
+                </Text>
+              </Pressable>
             </View>
+          )}
+          {vibeMsg && (
+            <Text className="text-[11px] font-medium text-emerald-700 mt-2">{vibeMsg}</Text>
           )}
         </View>
 

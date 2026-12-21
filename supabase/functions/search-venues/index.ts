@@ -5,6 +5,7 @@ import {
   jsonResponse,
 } from "../_shared/cors.ts";
 import { encodeGeohash } from "../_shared/geohash.ts";
+import { getTrafficProvider } from "../_shared/provider.ts";
 import { createSupabaseAdmin } from "../_shared/supabaseAdmin.ts";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -14,8 +15,24 @@ const OVERPASS_MIRRORS = [
   "https://overpass.kumi.systems/api/interpreter",
 ];
 
+// Phase 1 ($0) venue discovery: cafés, restaurants, libraries, bookstores, parks, gyms.
+const PHASE1_ALL: string[] = [
+  'node["amenity"="cafe"]',
+  'way["amenity"="cafe"]',
+  'node["amenity"="restaurant"]',
+  'node["amenity"="library"]',
+  'way["amenity"="library"]',
+  'node["shop"="books"]',
+  'way["shop"="books"]',
+  'node["leisure"="park"]',
+  'way["leisure"="park"]',
+  'node["leisure"="fitness_centre"]',
+  'way["leisure"="fitness_centre"]',
+];
+
 const OVERPASS_SELECTORS: Record<string, string[]> = {
-  all: [
+  all: PHASE1_ALL,
+  all_extended: [
     'node["amenity"="cafe"]',
     'node["amenity"="restaurant"]',
     'node["tourism"="attraction"]',
@@ -46,7 +63,12 @@ const OVERPASS_SELECTORS: Record<string, string[]> = {
     'way["amenity"="university"]',
   ],
   gym: ['node["leisure"="fitness_centre"]', 'way["leisure"="fitness_centre"]'],
-  library: ['node["amenity"="library"]', 'way["amenity"="library"]'],
+  library: [
+    'node["amenity"="library"]',
+    'way["amenity"="library"]',
+    'node["shop"="books"]',
+    'way["shop"="books"]',
+  ],
   nightlife: ['node["amenity"="bar"]', 'node["amenity"="nightclub"]'],
   transit: [
     'node["railway"="station"]',
@@ -79,7 +101,7 @@ function inferCategory(
   if (tags.amenity === "school" || tags.amenity === "university")
     return "school";
   if (tags.leisure === "fitness_centre") return "gym";
-  if (tags.amenity === "library") return "library";
+  if (tags.amenity === "library" || tags.shop === "books") return "library";
   if (tags.amenity === "bar" || tags.amenity === "nightclub")
     return "nightlife";
   if (tags.railway === "station" || tags.public_transport === "station")
@@ -231,6 +253,7 @@ serve(async (req: Request) => {
         cached: true,
         geohash,
         category: safeCategory,
+        provider: getTrafficProvider(),
         updatedAt: cachedRow.updated_at,
         expiresAt: cachedRow.expires_at,
         venues: cachedRow.venues,
@@ -256,6 +279,7 @@ serve(async (req: Request) => {
       cached: false,
       geohash,
       category: safeCategory,
+      provider: getTrafficProvider(),
       updatedAt: nowIso,
       expiresAt,
       venues,

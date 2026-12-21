@@ -5,6 +5,8 @@ import {
   corsHeaders,
   jsonResponse,
 } from "../_shared/cors.ts";
+import { getTrafficProvider } from "../_shared/provider.ts";
+import { baselineCrowd, computeQuietScore, CheckinRow } from "../_shared/quietScore.ts";
 import { createSupabaseAdmin } from "../_shared/supabaseAdmin.ts";
 
 const FIFTEEN_MINS_MS = 15 * 60 * 1000;
@@ -308,6 +310,58 @@ serve(async (req: Request) => {
         },
         429
       );
+    }
+
+    // Phases 1 & 2 ($0): never call a paid upstream API. Use check-ins + category/hour baseline.
+    const provider = getTrafficProvider();
+    if (provider !== "phase3_live") {
+      const category = (body as { category?: string }).category ?? "coffee";
+      const since = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
+      const { data: ckRows } = await supabase
+        .from("venue_checkins")
+        .select("crowd_level, solo_friendly, created_at")
+        .eq("venue_id", venueId)
+        .gt("created_at", since);
+      const score = computeQuietScore(category, (ckRows ?? []) as CheckinRow[]);
+      const nowH = new Date().getHours();
+      const hourlyForecast = Array.from({ length: 24 }, (_, hour) => ({
+        hour,
+        level: baselineCrowd(category, hour),
+      }));
+      await supabase.rpc("record_api_usage_cost", {
+        p_external_user_id: userId,
+        p_venue_id: venueId,
+        p_cache_hit: true,
+        p_cost_usd: 0,
+      });
+      return jsonResponse({
+        cached: true,
+        provider,
+        updatedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+        traffic: {
+          estimatedWaitMins: Math.round(score.crowdLevel / 10) * 2,
+          isOpenNow: null,
+          rating: null,
+          userRatingCount: null,
+          quietestWindow: "See Popular times",
+          venueId,
+          venueName,
+          address,
+          lat,
+          lng,
+          crowdLevel: score.crowdLevel,
+          crowdTier: score.crowdLevel <= 35 ? "quiet" : score.crowdLevel <= 62 ? "moderate" : score.crowdLevel <= 80 ? "busy" : "packed",
+          quietScore: score.quietScore,
+          tags: score.tags,
+          checkinCount: score.checkinCount,
+          hourlyForecast,
+          currentHour: nowH,
+          googleMapsUri: freeDeepLink,
+          provider,
+        },
+        usage: { tier: "free", used: 0, limit: null, billingCycle },
+      });
     }
 
     // 1. Verify user tier & enforce per-user rate limits

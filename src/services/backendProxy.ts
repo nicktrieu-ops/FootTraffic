@@ -178,3 +178,26 @@ export async function getLiveTrafficViaProxy(params: {
 
   return { ok: true, data: payload as LiveTrafficResponse };
 }
+
+/**
+ * Posts a Vibe Check to /submit-checkin (no-op when backend isn't configured;
+ * the local copy + credit is always stored client-side first).
+ */
+export async function submitCheckinViaProxy(
+  venueId: string,
+  level: "empty" | "quiet" | "moderate" | "packed",
+  soloFriendly: boolean
+): Promise<void> {
+  if (!FUNCTIONS_BASE_URL) return;
+  const { getOrCreateUserId } = await import("./communityReports");
+  await fetch(`${FUNCTIONS_BASE_URL}/submit-checkin`, {
+    method: "POST",
+    headers: buildHeaders(),
+    body: JSON.stringify({
+      venueId,
+      level,
+      soloFriendly,
+      userId: getOrCreateUserId(),
+    }),
+  });
+}

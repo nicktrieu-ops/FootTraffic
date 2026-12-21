@@ -68,3 +68,16 @@ npx supabase functions deploy admin-crm --no-verify-jwt
 EXPO_PUBLIC_SUPABASE_FUNCTIONS_URL=https://<YOUR_PROJECT_REF>.supabase.co/functions/v1
 EXPO_PUBLIC_SUPABASE_ANON_KEY=<YOUR_SUPABASE_ANON_KEY>
 ```
+
+## `TRAFFIC_PROVIDER` rollout (single env var)
+
+`supabase secrets set TRAFFIC_PROVIDER=phase1_free|phase2_forecast|phase3_live`
+
+| Phase | Cost | Behavior |
+|---|---|---|
+| `phase1_free` (default) | $0 | OSM Overpass venues (cafés, restaurants, libraries, bookstores, parks, gyms) cached by geohash-6 for 7 days; Quiet Score = recent `venue_checkins` (3× weight within 90 min) blended with a category/hour baseline; free Google Maps deep links. |
+| `phase2_forecast` | ~$0 | Same as phase 1 (forecast providers plug in here; no live calls). |
+| `phase3_live` | paid | `get-live-traffic` calls BestTime/Google Places on explicit taps (15-min cache, Pro cap 120/mo, rewarded-ad or bonus-credit gate for Free). |
+
+Each verified Vibe Check (`submit-checkin`) awards +1 bonus Live Check credit (1 per venue per 90 min, 10/day max).
+Deploy: `supabase db push && supabase functions deploy submit-checkin search-venues get-live-traffic`.
