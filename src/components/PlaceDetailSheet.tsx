@@ -1,24 +1,43 @@
-import React from "react";
+import React, { useState } from "react";
 import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { buildFreeGoogleMapsDeepLink } from "../services/backendProxy";
+import {
+  crowdLevelToCommunityStatus,
+  getCommunityStatusMeta,
+} from "../services/communityReports";
 import { getCrowdColor, getCrowdLabel } from "../services/crowdEngine";
-import { PlaceTraffic } from "../types/place";
+import { CommunityCrowdStatus, PlaceTraffic } from "../types/place";
 
 interface PlaceDetailSheetProps {
   place: PlaceTraffic;
   isSaved?: boolean;
   extrovertMinCrowd?: number;
+  isCheckingLive?: boolean;
+  onReportCrowd: (placeId: string, status: CommunityCrowdStatus) => void;
+  onCheckLiveTraffic: (place: PlaceTraffic) => void;
   onPressSave?: (place: PlaceTraffic) => void;
   onClose: () => void;
 }
+
+const REPORT_OPTIONS: { id: CommunityCrowdStatus; label: string; color: string }[] = [
+  { id: "low", label: "Low", color: "#059669" },
+  { id: "moderate", label: "Moderate", color: "#d97706" },
+  { id: "busy", label: "Busy", color: "#dc2626" },
+];
 
 export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   place,
   isSaved = false,
   extrovertMinCrowd = 50,
+  isCheckingLive = false,
+  onReportCrowd,
+  onCheckLiveTraffic,
   onPressSave,
   onClose,
 }) => {
+  const [showReportPicker, setShowReportPicker] = useState(false);
+
   const color = getCrowdColor(place.crowdTier);
   const label = getCrowdLabel(place.crowdTier);
   const currentHour = new Date().getHours();
@@ -26,20 +45,21 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
     place.crowdLevel <= 45 && (place.rating ?? 0) >= 4.4;
   const isExtrovertHotspot = place.crowdLevel >= extrovertMinCrowd;
 
-  // Today's hours from Google Maps regularOpeningHours.weekdayDescriptions (0=Sun -> index 6)
+  const communityStatus =
+    place.communityStatus ?? crowdLevelToCommunityStatus(place.crowdLevel);
+  const communityMeta = getCommunityStatusMeta(communityStatus);
+
   const dayIdx = (new Date().getDay() + 6) % 7;
   const todayHours = place.weekdayHours?.[dayIdx];
 
-  const handleOpenDirections = () => {
-    const url =
-      place.googleMapsUri ??
-      `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`;
+  const handleOpenGoogleMapsFree = () => {
+    const url = buildFreeGoogleMapsDeepLink(place.name, place.address);
     Linking.openURL(url).catch(() => {});
   };
 
   return (
     <View
-      className="bg-white rounded-t-3xl md:rounded-2xl border border-slate-200/80 overflow-hidden max-h-[82vh]"
+      className="bg-white rounded-t-3xl md:rounded-2xl border border-slate-200/80 overflow-hidden max-h-[84vh]"
       style={{
         shadowColor: "#000",
         shadowOpacity: 0.18,
@@ -51,7 +71,7 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
       {place.photoUrl && (
         <Image
           source={{ uri: place.photoUrl }}
-          className="w-full h-36 bg-slate-100"
+          className="w-full h-32 bg-slate-100"
           resizeMode="cover"
         />
       )}
@@ -131,74 +151,88 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
           </Pressable>
         </View>
 
-        {place.editorialSummary && (
-          <Text className="text-xs text-[#3c4043] leading-5 mt-2.5">
-            {place.editorialSummary}
-          </Text>
-        )}
-
-        {/* Live Status Row */}
-        <View className="flex-row items-center flex-wrap gap-2 mt-3">
-          <View
-            className="px-2.5 py-1 rounded-full flex-row items-center"
-            style={{ backgroundColor: `${color}1a` }}
-          >
-            <View
-              className="w-2 h-2 rounded-full mr-1.5"
-              style={{ backgroundColor: color }}
-            />
-            <Text className="text-xs font-semibold" style={{ color }}>
-              Live: {place.crowdLevel}% {label}
-            </Text>
-          </View>
-
-          <Text className="text-xs text-[#5f6368]">
-            {place.estimatedWaitMins === 0
-              ? "No wait"
-              : `~${place.estimatedWaitMins} min wait`}
-          </Text>
-
-          {place.isOpenNow !== undefined && (
-            <Text
-              className={`text-xs font-medium ${
-                place.isOpenNow ? "text-[#188038]" : "text-[#d93025]"
-              }`}
-            >
-              · {place.isOpenNow ? "Open now" : "Closed"}
-            </Text>
-          )}
-        </View>
-
-        {/* Google Maps Attributes & Hours */}
-        {(todayHours || place.outdoorSeating || place.goodForGroups === false) && (
-          <View className="mt-2.5 gap-1">
-            {todayHours && (
-              <Text className="text-[11px] text-[#5f6368]">{todayHours}</Text>
-            )}
-            <View className="flex-row flex-wrap gap-1.5 mt-0.5">
-              {place.outdoorSeating && (
-                <View className="px-2 py-0.5 rounded-md bg-slate-100">
-                  <Text className="text-[10px] font-medium text-[#3c4043]">
-                    Outdoor seating
-                  </Text>
-                </View>
-              )}
-              {place.goodForGroups === false && (
-                <View className="px-2 py-0.5 rounded-md bg-indigo-50">
-                  <Text className="text-[10px] font-medium text-indigo-700">
-                    Solo-friendly
+        {/* Community-Reported Crowd Status + Quick Report Button */}
+        <View className="mt-3 p-3 rounded-2xl bg-[#f8f9fa] border border-slate-200/80">
+          <View className="flex-row items-center justify-between gap-2">
+            <View className="flex-row items-center gap-2 flex-1">
+              <View
+                className="px-2.5 py-1 rounded-full flex-row items-center"
+                style={{ backgroundColor: communityMeta.bg }}
+              >
+                <View
+                  className="w-2 h-2 rounded-full mr-1.5"
+                  style={{ backgroundColor: communityMeta.color }}
+                />
+                <Text
+                  className="text-xs font-semibold"
+                  style={{ color: communityMeta.color }}
+                >
+                  Community: {communityMeta.label}
+                </Text>
+              </View>
+              {place.liveTrafficVerified && (
+                <View className="px-2 py-0.5 rounded-full bg-emerald-100">
+                  <Text className="text-[10px] font-bold text-emerald-800">
+                    Live {place.crowdLevel}%
                   </Text>
                 </View>
               )}
             </View>
+
+            <Pressable
+              onPress={() => setShowReportPicker((v) => !v)}
+              className="px-2.5 py-1 rounded-full bg-white border border-slate-200 active:bg-slate-100 flex-row items-center"
+            >
+              <Feather name="users" size={11} color="#1a73e8" />
+              <Text className="text-[11px] font-medium text-[#1a73e8] ml-1">
+                Report Current Crowd
+              </Text>
+            </Pressable>
           </View>
+
+          {showReportPicker && (
+            <View className="flex-row gap-2 mt-2.5 pt-2.5 border-t border-slate-200/70">
+              {REPORT_OPTIONS.map((opt) => {
+                const active = communityStatus === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    onPress={() => {
+                      onReportCrowd(place.id, opt.id);
+                      setShowReportPicker(false);
+                    }}
+                    className={`flex-1 py-1.5 rounded-full items-center border ${
+                      active ? "border-transparent" : "bg-white border-slate-200"
+                    }`}
+                    style={
+                      active ? { backgroundColor: opt.color } : undefined
+                    }
+                  >
+                    <Text
+                      className={`text-xs font-semibold ${
+                        active ? "text-white" : "text-[#3c4043]"
+                      }`}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </View>
+
+        {todayHours && (
+          <Text className="text-[11px] text-[#5f6368] mt-2">{todayHours}</Text>
         )}
 
         {/* Popular Times Bar Chart */}
-        <View className="mt-4 pt-3.5 border-t border-slate-100">
-          <View className="flex-row justify-between items-center mb-2">
+        <View className="mt-3.5 pt-3 border-t border-slate-100">
+          <View className="flex-row justify-between items-center mb-1.5">
             <Text className="text-xs font-semibold text-[#202124]">
-              Popular times
+              {place.liveTrafficVerified
+                ? `Live traffic (${place.crowdLevel}% ${label})`
+                : "Typical crowd pattern"}
             </Text>
             <Text className="text-[11px] text-[#5f6368]">
               Quietest:{" "}
@@ -209,14 +243,14 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
           </View>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View className="flex-row items-end h-20 gap-1.5 px-0.5 pt-2">
+            <View className="flex-row items-end h-16 gap-1.5 px-0.5 pt-1">
               {place.hourlyForecast
                 .filter((pt) => pt.hour >= 6 && pt.hour <= 22)
                 .map((pt) => {
                   const isNow = pt.hour === currentHour;
                   const barHeight = Math.max(
-                    6,
-                    Math.round((pt.level / 100) * 52)
+                    5,
+                    Math.round((pt.level / 100) * 44)
                   );
                   return (
                     <View key={pt.hour} className="items-center w-4">
@@ -243,67 +277,61 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
           </ScrollView>
         </View>
 
-        {/* Action Buttons Row */}
-        <View className="flex-row gap-2 mt-4">
+        {/* Primary Free Action + Secondary In-App Live Traffic + Save */}
+        <View className="gap-2 mt-4">
+          {/* Primary Free Button ($0 cost) */}
           <Pressable
-            onPress={handleOpenDirections}
-            className="flex-1 bg-[#1a73e8] active:bg-[#1557b0] rounded-full py-2.5 flex-row items-center justify-center"
+            onPress={handleOpenGoogleMapsFree}
+            className="w-full bg-[#1a73e8] active:bg-[#1557b0] rounded-full py-2.5 px-4 flex-row items-center justify-center"
           >
-            <Feather name="navigation" size={14} color="#ffffff" />
-            <Text className="text-white font-medium text-sm ml-2">
-              Directions
+            <Feather name="external-link" size={14} color="#ffffff" />
+            <Text className="text-white font-semibold text-sm ml-2">
+              View Live on Google Maps
             </Text>
           </Pressable>
 
-          {onPressSave && (
+          {/* Secondary Button: Check Live Traffic In-App + Save */}
+          <View className="flex-row gap-2">
             <Pressable
-              onPress={() => onPressSave(place)}
-              className={`px-3.5 py-2.5 rounded-full border flex-row items-center justify-center ${
-                isSaved
-                  ? "bg-[#c2e7ff] border-[#7fcfff]"
-                  : "bg-white border-slate-200 active:bg-slate-50"
-              }`}
-              accessibilityLabel={isSaved ? "Saved in list" : "Save place to list"}
+              onPress={() => onCheckLiveTraffic(place)}
+              disabled={isCheckingLive}
+              className="flex-1 bg-indigo-50 active:bg-indigo-100 border border-indigo-200 rounded-full py-2.5 px-3 flex-row items-center justify-center"
             >
-              <Feather
-                name="bookmark"
-                size={14}
-                color={isSaved ? "#004a77" : "#1a73e8"}
-              />
-              <Text
-                className={`font-medium text-xs ml-1.5 ${
-                  isSaved ? "text-[#004a77]" : "text-[#1a73e8]"
+              <Feather name="activity" size={14} color="#4f46e5" />
+              <Text className="text-indigo-700 font-semibold text-xs ml-1.5">
+                {isCheckingLive
+                  ? "Checking live…"
+                  : place.liveTrafficVerified
+                    ? "Refresh Live Traffic"
+                    : "Check Live Traffic In-App"}
+              </Text>
+            </Pressable>
+
+            {onPressSave && (
+              <Pressable
+                onPress={() => onPressSave(place)}
+                className={`px-3.5 py-2.5 rounded-full border flex-row items-center justify-center ${
+                  isSaved
+                    ? "bg-[#c2e7ff] border-[#7fcfff]"
+                    : "bg-white border-slate-200 active:bg-slate-50"
                 }`}
+                accessibilityLabel={isSaved ? "Saved in list" : "Save place to list"}
               >
-                {isSaved ? "Saved" : "Save"}
-              </Text>
-            </Pressable>
-          )}
-
-          {place.websiteUri && (
-            <Pressable
-              onPress={() => Linking.openURL(place.websiteUri!).catch(() => {})}
-              className="px-3.5 py-2.5 rounded-full border border-slate-200 bg-white active:bg-slate-50 flex-row items-center justify-center"
-              accessibilityLabel="Open website"
-            >
-              <Feather name="globe" size={14} color="#1a73e8" />
-              <Text className="text-[#1a73e8] font-medium text-xs ml-1.5">
-                Website
-              </Text>
-            </Pressable>
-          )}
-
-          {place.phoneNumber && (
-            <Pressable
-              onPress={() =>
-                Linking.openURL(`tel:${place.phoneNumber}`).catch(() => {})
-              }
-              className="px-3.5 py-2.5 rounded-full border border-slate-200 bg-white active:bg-slate-50 flex-row items-center justify-center"
-              accessibilityLabel="Call place"
-            >
-              <Feather name="phone" size={14} color="#1a73e8" />
-            </Pressable>
-          )}
+                <Feather
+                  name="bookmark"
+                  size={14}
+                  color={isSaved ? "#004a77" : "#1a73e8"}
+                />
+                <Text
+                  className={`font-medium text-xs ml-1.5 ${
+                    isSaved ? "text-[#004a77]" : "text-[#1a73e8]"
+                  }`}
+                >
+                  {isSaved ? "Saved" : "Save"}
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
       </ScrollView>
     </View>

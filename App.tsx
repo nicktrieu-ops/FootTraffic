@@ -10,8 +10,8 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { Feather } from "@expo/vector-icons";
-import { ApiKeyModal } from "./src/components/ApiKeyModal";
 import { CrowdPreferenceBar } from "./src/components/CrowdPreferenceBar";
+import { LiveTrafficUnlockModal } from "./src/components/LiveTrafficUnlockModal";
 import { PlaceDetailSheet } from "./src/components/PlaceDetailSheet";
 import { PlaceListDrawer } from "./src/components/PlaceListDrawer";
 import { SavedListsPanel } from "./src/components/SavedListsPanel";
@@ -23,14 +23,29 @@ import {
 } from "./src/components/SearchHeader";
 import { TrafficMap } from "./src/components/TrafficMap";
 import {
+  getLiveTrafficViaProxy,
+  isBackendProxyConfigured,
+  ProxyVenue,
+  searchVenuesViaProxy,
+} from "./src/services/backendProxy";
+import {
+  CommunityReportsMap,
+  crowdStatusToLevel,
+  getOrCreateUserId,
+  loadCommunityReports,
+  loadUserTier,
+  persistCommunityReports,
+  persistUserTier,
+} from "./src/services/communityReports";
+import {
   calculateDistanceKm,
   estimateCrowdForPlace,
+  getCrowdTier,
   sortAndFilterPlaces,
 } from "./src/services/crowdEngine";
 import {
   DEFAULT_CENTER,
   detectIpLocation,
-  fetchGooglePlacesTraffic,
   fetchOsmPlacesTraffic,
   geocodeLocation,
   getDemoPlacesTraffic,
@@ -44,10 +59,12 @@ import {
   toSavedPlaceItem,
 } from "./src/services/savedListsStorage";
 import {
+  CommunityCrowdStatus,
   Coordinates,
   CrowdPreference,
   PlaceCategory,
   PlaceTraffic,
+  UserTier,
   VibeMode,
 } from "./src/types/place";
 import {
@@ -57,26 +74,38 @@ import {
   SavedPlaceItem,
 } from "./src/types/savedList";
 
-const ENV_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
-const STORAGE_KEY = "foottraffic_google_maps_api_key";
-
-function getInitialApiKey(): string {
-  if (ENV_API_KEY) return ENV_API_KEY;
-  if (typeof window !== "undefined" && window.localStorage) {
-    try {
-      return window.localStorage.getItem(STORAGE_KEY) ?? "";
-    } catch {
-      return "";
-    }
-  }
-  return "";
+function mapProxyVenuesToTraffic(
+  venues: ProxyVenue[],
+  center: Coordinates
+): PlaceTraffic[] {
+  return venues.map((v) => {
+    const crowd = estimateCrowdForPlace({
+      id: v.id,
+      category: v.category,
+      isOpenNow: true,
+    });
+    return {
+      id: v.id,
+      name: v.name,
+      category: v.category,
+      address: v.address,
+      lat: v.lat,
+      lng: v.lng,
+      isOpenNow: true,
+      distanceKm: calculateDistanceKm(center, { lat: v.lat, lng: v.lng }),
+      source: "osm_proxy",
+      googleMapsUri: v.googleMapsDeepLink,
+      ...crowd,
+    };
+  });
 }
 
 function FootTrafficScreen() {
   const { width } = useWindowDimensions();
   const isWide = width >= 840;
 
-  const [apiKey, setApiKey] = useState<string>(getInitialApiKey);
+  const userIdRef = useRef<string>(getOrCreateUserId());
+  const [userTier, setUserTier] = useState<UserTier>(loadUserTier);
   const [center, setCenter] = useState<Coordinates>(DEFAULT_CENTER);
   const [areaLabel, setAreaLabel] = useState<string | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -84,9 +113,11 @@ function FootTrafficScreen() {
   const [preference, setPreference] = useState<CrowdPreference>("quiet");
   const [vibeMode, setVibeMode] = useState<VibeMode>("none");
   const [extrovertMinCrowd, setExtrovertMinCrowd] = useState<number>(50);
-  const [maxCrowdFilter, setMaxCrowdFilter] = useState<number | null>(null);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [rawPlaces, setRawPlaces] = useState<PlaceTraffic[]>([]);
+  const [communityReports, setCommunityReports] = useState<CommunityReportsMap>(
+    loadCommunityReports
+  );
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [selectedSavedOverride, setSelectedSavedOverride] =
     useState<PlaceTraffic | null>(null);
@@ -94,9 +125,13 @@ function FootTrafficScreen() {
     "map" | "list" | "saved"
   >("map");
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [apiError, setApiError] = useState<string | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
-  const [showSearchAreaBtn, setShowSearchAreaBtn] = useState<boolean>(false);
+  const [checkingLiveId, setCheckingLiveId] = useState<string | null>(null);
+  const [unlockModalPlace, setUnlockModalPlace] = useState<PlaceTraffic | null>(
+    null
+  );
+  const [unlockModalReason, setUnlockModalReason] = useState<string | null>(
+    null
+  );
   const [searchPin, setSearchPin] = useState<Coordinates | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [sidebarTab, setSidebarTab] = useState<"explore" | "saved">("explore");
@@ -109,7 +144,13 @@ function FootTrafficScreen() {
   );
   const pendingRegionRef = useRef<Coordinates>(DEFAULT_CENTER);
 
-  const loadPlaces = useCallback(
+  /**
+   * Zero-waste venue discovery:
+   * - Calls server-side /search-venues (7-day geohash cache + free OSM Overpass) when configured.
+   * - Falls back to free OSM Overpass / cached local demo data.
+   * - NEVER triggers paid Google Places API calls.
+   */
+  const loadFreeVenues = useCallback(
     async (opts?: {
       targetCenter?: Coordinates;
       query?: string;
@@ -123,42 +164,6 @@ function FootTrafficScreen() {
       const cat = opts?.cat ?? category;
       let label = opts?.overrideLabel ?? areaLabel;
 
-      setShowSearchAreaBtn(false);
-
-      if (apiKey.trim().length > 0) {
-        setIsLoading(true);
-        setApiError(null);
-        const res = await fetchGooglePlacesTraffic({
-          apiKey: apiKey.trim(),
-          center: targetCenter,
-          category: cat,
-          searchQuery: q,
-          radiusMeters: opts?.fromMapClick ? 2200 : 4500,
-        });
-        setIsLoading(false);
-
-        if (res.error) {
-          setApiError(res.error);
-          setRawPlaces(
-            getDemoPlacesTraffic({
-              center: targetCenter,
-              category: cat,
-              searchQuery: q,
-              locationLabel: label,
-            })
-          );
-          return;
-        }
-        if (opts?.isNewSearch && res.places.length > 0) {
-          setCenter({ lat: res.places[0].lat, lng: res.places[0].lng });
-        }
-        setRawPlaces(res.places);
-        return;
-      }
-
-      setApiError(null);
-
-      // Global geocoding when user submits a search query in Demo/OSM mode
       if (opts?.isNewSearch && q.length > 0) {
         setIsLoading(true);
         const geo = await geocodeLocation(q);
@@ -168,31 +173,31 @@ function FootTrafficScreen() {
           setCenter(geo.coords);
           setAreaLabel(geo.label);
         }
-        const osmPlaces = await fetchOsmPlacesTraffic({
-          center: targetCenter,
-          category: cat,
-          locationLabel: label,
-        });
-        setIsLoading(false);
-
-        if (osmPlaces.length > 0) {
-          setRawPlaces(osmPlaces);
-          return;
-        }
-        setRawPlaces(
-          getDemoPlacesTraffic({
-            center: targetCenter,
-            category: cat,
-            searchQuery: q,
-            locationLabel: label,
-          })
-        );
-        return;
       }
 
-      // If user clicked an area on the map or panned outside default region
+      // 1. Prefer server-side /search-venues proxy (7-day geohash cache + free OSM)
+      if (isBackendProxyConfigured()) {
+        setIsLoading(true);
+        try {
+          const res = await searchVenuesViaProxy({
+            lat: targetCenter.lat,
+            lng: targetCenter.lng,
+            radius: opts?.fromMapClick ? 1800 : 2500,
+            category: cat,
+          });
+          setIsLoading(false);
+          if (res.venues.length > 0) {
+            setRawPlaces(mapProxyVenuesToTraffic(res.venues, targetCenter));
+            return;
+          }
+        } catch {
+          setIsLoading(false);
+        }
+      }
+
+      // 2. Direct free OpenStreetMap Overpass fallback when proxy isn't configured
       const distFromDefault = calculateDistanceKm(DEFAULT_CENTER, targetCenter);
-      if (opts?.fromMapClick || distFromDefault > 5) {
+      if (opts?.fromMapClick || opts?.isNewSearch || distFromDefault > 5) {
         setIsLoading(true);
         const osmPlaces = await fetchOsmPlacesTraffic({
           center: targetCenter,
@@ -207,6 +212,7 @@ function FootTrafficScreen() {
         }
       }
 
+      setIsLoading(false);
       setRawPlaces(
         getDemoPlacesTraffic({
           center: targetCenter,
@@ -216,9 +222,10 @@ function FootTrafficScreen() {
         })
       );
     },
-    [apiKey, center, searchQuery, category, areaLabel]
+    [center, searchQuery, category, areaLabel]
   );
 
+  // Startup: auto-detect city via GPS or IP using free venue discovery only
   useEffect(() => {
     let active = true;
     (async () => {
@@ -232,7 +239,7 @@ function FootTrafficScreen() {
           const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
           setCenter(next);
           setAreaLabel("Your Location");
-          loadPlaces({ targetCenter: next, overrideLabel: "Your Location" });
+          loadFreeVenues({ targetCenter: next, overrideLabel: "Your Location" });
           return;
         }
       } catch {
@@ -244,9 +251,9 @@ function FootTrafficScreen() {
       if (ipLoc) {
         setCenter(ipLoc.coords);
         setAreaLabel(ipLoc.label);
-        loadPlaces({ targetCenter: ipLoc.coords, overrideLabel: ipLoc.label });
+        loadFreeVenues({ targetCenter: ipLoc.coords, overrideLabel: ipLoc.label });
       } else {
-        loadPlaces();
+        loadFreeVenues();
       }
     })();
 
@@ -256,47 +263,213 @@ function FootTrafficScreen() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    loadPlaces();
-  }, [apiKey, category]); // eslint-disable-line react-hooks/exhaustive-deps
+    loadFreeVenues();
+  }, [category]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Merge community reports into venues before sorting/filtering
+  const enrichedPlaces = useMemo(() => {
+    return rawPlaces.map((p) => {
+      const report = communityReports[p.id];
+      if (!report) return p;
+      const reportedLevel = p.liveTrafficVerified
+        ? p.crowdLevel
+        : crowdStatusToLevel(report.status);
+      return {
+        ...p,
+        communityStatus: report.status,
+        communityReportCount: report.count,
+        crowdLevel: reportedLevel,
+        crowdTier: getCrowdTier(reportedLevel),
+      };
+    });
+  }, [rawPlaces, communityReports]);
 
   const displayedPlaces = useMemo(
     () =>
       sortAndFilterPlaces(
-        rawPlaces,
+        enrichedPlaces,
         preference,
-        maxCrowdFilter,
+        null,
         vibeMode,
         extrovertMinCrowd
       ),
-    [rawPlaces, preference, maxCrowdFilter, vibeMode, extrovertMinCrowd]
+    [enrichedPlaces, preference, vibeMode, extrovertMinCrowd]
   );
 
   const selectedPlace = useMemo(() => {
     const fromDisplayed = displayedPlaces.find((p) => p.id === selectedPlaceId);
     if (fromDisplayed) return fromDisplayed;
     if (selectedSavedOverride && selectedSavedOverride.id === selectedPlaceId) {
-      return selectedSavedOverride;
+      const report = communityReports[selectedSavedOverride.id];
+      if (!report) return selectedSavedOverride;
+      return {
+        ...selectedSavedOverride,
+        communityStatus: report.status,
+        communityReportCount: report.count,
+      };
     }
     return null;
-  }, [displayedPlaces, selectedPlaceId, selectedSavedOverride]);
+  }, [displayedPlaces, selectedPlaceId, selectedSavedOverride, communityReports]);
 
   const savedMarkers = useMemo(
     () => getAllSavedMarkers(savedLists),
     [savedLists]
   );
-
   const savedPlaceIds = useMemo(
     () => getSavedPlaceIds(savedLists),
     [savedLists]
   );
 
-  const updateSavedLists = useCallback((updater: (prev: SavedList[]) => SavedList[]) => {
-    setSavedLists((prev) => {
-      const next = updater(prev);
-      persistSavedLists(next);
+  const handleToggleTier = () => {
+    setUserTier((prev) => {
+      const next: UserTier = prev === "free" ? "pro" : "free";
+      persistUserTier(next);
       return next;
     });
-  }, []);
+  };
+
+  const handleReportCrowd = useCallback(
+    (placeId: string, status: CommunityCrowdStatus) => {
+      setCommunityReports((prev) => {
+        const existing = prev[placeId];
+        const next: CommunityReportsMap = {
+          ...prev,
+          [placeId]: {
+            status,
+            reportedAt: Date.now(),
+            count: (existing?.count ?? 0) + 1,
+          },
+        };
+        persistCommunityReports(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  /**
+   * Explicit /get-live-traffic lookup (ONLY fires on explicit user tap).
+   */
+  const executeLiveTrafficLookup = useCallback(
+    async (place: PlaceTraffic, rewardedAdToken?: string) => {
+      setCheckingLiveId(place.id);
+      try {
+        if (isBackendProxyConfigured()) {
+          const res = await getLiveTrafficViaProxy({
+            venueId: place.id,
+            venueName: place.name,
+            address: place.address,
+            lat: place.lat,
+            lng: place.lng,
+            userId: userIdRef.current,
+            rewardedAdToken,
+          });
+
+          if (!res.ok) {
+            setUnlockModalReason(res.quotaError.message);
+            setUnlockModalPlace(place);
+            return;
+          }
+
+          const live = res.data.traffic;
+          setRawPlaces((prev) =>
+            prev.map((p) =>
+              p.id === place.id
+                ? {
+                    ...p,
+                    crowdLevel: live.crowdLevel,
+                    crowdTier: live.crowdTier,
+                    estimatedWaitMins: live.estimatedWaitMins,
+                    isOpenNow: live.isOpenNow ?? p.isOpenNow,
+                    rating: live.rating ?? p.rating,
+                    userRatingCount: live.userRatingCount ?? p.userRatingCount,
+                    hourlyForecast:
+                      live.hourlyForecast.length > 0
+                        ? live.hourlyForecast
+                        : p.hourlyForecast,
+                    quietestWindow: live.quietestWindow || p.quietestWindow,
+                    googleMapsUri: live.googleMapsUri || p.googleMapsUri,
+                    liveTrafficVerified: true,
+                    liveTrafficUpdatedAt: res.data.updatedAt,
+                  }
+                : p
+            )
+          );
+          return;
+        }
+
+        // Local preview mode when Supabase backend URL isn't configured yet
+        const refreshed = estimateCrowdForPlace({
+          id: `${place.id}-live`,
+          category: place.category,
+          rating: place.rating,
+          userRatingCount: place.userRatingCount,
+          isOpenNow: place.isOpenNow,
+        });
+        const nowIso = new Date().toISOString();
+        setRawPlaces((prev) =>
+          prev.map((p) =>
+            p.id === place.id
+              ? {
+                  ...p,
+                  ...refreshed,
+                  liveTrafficVerified: true,
+                  liveTrafficUpdatedAt: nowIso,
+                }
+              : p
+          )
+        );
+      } finally {
+        setCheckingLiveId(null);
+      }
+    },
+    []
+  );
+
+  const handleCheckLiveTraffic = useCallback(
+    (place: PlaceTraffic) => {
+      if (userTier === "free") {
+        setUnlockModalReason(null);
+        setUnlockModalPlace(place);
+        return;
+      }
+      executeLiveTrafficLookup(place);
+    },
+    [userTier, executeLiveTrafficLookup]
+  );
+
+  const handleUnlockWithAd = useCallback(
+    (place: PlaceTraffic) => {
+      setUnlockModalPlace(null);
+      setUnlockModalReason(null);
+      // In production, pass the signed server-verified rewarded ad token here
+      executeLiveTrafficLookup(place, "rewarded-ad-unlocked");
+    },
+    [executeLiveTrafficLookup]
+  );
+
+  const handleUpgradeToPro = useCallback(
+    (place: PlaceTraffic) => {
+      setUserTier("pro");
+      persistUserTier("pro");
+      setUnlockModalPlace(null);
+      setUnlockModalReason(null);
+      executeLiveTrafficLookup(place);
+    },
+    [executeLiveTrafficLookup]
+  );
+
+  // Saved lists handlers
+  const updateSavedLists = useCallback(
+    (updater: (prev: SavedList[]) => SavedList[]) => {
+      setSavedLists((prev) => {
+        const next = updater(prev);
+        persistSavedLists(next);
+        return next;
+      });
+    },
+    []
+  );
 
   const handleCreateList = useCallback(
     (name: string, icon: MarkerIconType, color: string) => {
@@ -387,7 +560,7 @@ function FootTrafficScreen() {
             lat: item.lat,
             lng: item.lng,
           }),
-          source: "demo",
+          source: "osm_proxy",
           googleMapsUri: item.googleMapsUri,
           ...crowd,
         };
@@ -417,9 +590,9 @@ function FootTrafficScreen() {
       const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       setCenter(next);
       setAreaLabel("Your Location");
-      loadPlaces({ targetCenter: next, overrideLabel: "Your Location" });
+      loadFreeVenues({ targetCenter: next, overrideLabel: "Your Location" });
     } catch {
-      // Ignore if location unavailable in headless browser
+      // Ignore if location unavailable
     }
   };
 
@@ -427,28 +600,21 @@ function FootTrafficScreen() {
     setSelectedSavedOverride(null);
     setSelectedPlaceId(place.id);
     setCenter({ lat: place.lat, lng: place.lng });
-    if (!isWide) {
-      setMobileViewMode("map");
-    }
+    if (!isWide) setMobileViewMode("map");
   };
 
-  const handleRegionChange = useCallback(
-    (coords: Coordinates) => {
-      pendingRegionRef.current = coords;
-      const movedKm = calculateDistanceKm(center, coords);
-      if (movedKm > 1.5) {
-        setShowSearchAreaBtn(true);
-      }
-    },
-    [center]
-  );
+  // Track map center on pan WITHOUT triggering any paid API calls
+  const handleRegionChange = useCallback((coords: Coordinates) => {
+    pendingRegionRef.current = coords;
+  }, []);
 
+  // Explicit "Search This Area" button tap -> calls /search-venues (free OSM + 7-day cache)
   const handleSearchThisArea = () => {
     const next = pendingRegionRef.current;
     setSearchPin(null);
     setCenter(next);
     setAreaLabel(undefined);
-    loadPlaces({ targetCenter: next, query: "", overrideLabel: undefined });
+    loadFreeVenues({ targetCenter: next, query: "", overrideLabel: undefined });
   };
 
   const handleMapClick = useCallback(
@@ -458,14 +624,14 @@ function FootTrafficScreen() {
       setSelectedPlaceId(null);
       setSelectedSavedOverride(null);
       setAreaLabel("selected area");
-      loadPlaces({
+      loadFreeVenues({
         targetCenter: coords,
         query: "",
         overrideLabel: "selected area",
         fromMapClick: true,
       });
     },
-    [loadPlaces]
+    [loadFreeVenues]
   );
 
   return (
@@ -553,7 +719,7 @@ function FootTrafficScreen() {
         {/* Google Maps Style Collapsible Left Panel (Desktop/Tablet) */}
         {isWide && sidebarOpen && (
           <View
-            className="w-[368px] border-r border-slate-200/80 bg-white flex-col z-20 relative"
+            className="w-[384px] border-r border-slate-200/80 bg-white flex-col z-20 relative"
             style={{
               shadowColor: "#000",
               shadowOpacity: 0.12,
@@ -568,11 +734,11 @@ function FootTrafficScreen() {
                 onSubmitSearch={() => {
                   setSearchPin(null);
                   setSidebarTab("explore");
-                  loadPlaces({ isNewSearch: true });
+                  loadFreeVenues({ isNewSearch: true });
                 }}
                 onLocateMe={handleLocateMe}
-                isLiveGoogle={apiKey.trim().length > 0 && !apiError}
-                onOpenSettings={() => setSettingsOpen(true)}
+                userTier={userTier}
+                onToggleTier={handleToggleTier}
                 isLoading={isLoading}
               />
             </View>
@@ -608,14 +774,17 @@ function FootTrafficScreen() {
                   vibeMode={vibeMode}
                   extrovertMinCrowd={extrovertMinCrowd}
                   savedPlaceIds={savedPlaceIds}
+                  checkingLiveId={checkingLiveId}
                   onSelectPlace={handleSelectPlace}
+                  onReportCrowd={handleReportCrowd}
+                  onCheckLiveTraffic={handleCheckLiveTraffic}
                 />
               </>
             )}
           </View>
         )}
 
-        {/* Main Map + Floating Google Maps Controls */}
+        {/* Main Map + Floating Controls (Free OpenStreetMap / Native Tiles) */}
         <View className="flex-1 relative">
           {(isWide || mobileViewMode === "map") && (
             <TrafficMap
@@ -623,7 +792,6 @@ function FootTrafficScreen() {
               places={displayedPlaces}
               selectedPlaceId={selectedPlaceId}
               showHeatmap={showHeatmap}
-              googleMapsApiKey={apiKey}
               searchPin={searchPin}
               savedMarkers={savedMarkers}
               onSelectPlace={handleSelectPlace}
@@ -633,7 +801,7 @@ function FootTrafficScreen() {
             />
           )}
 
-          {/* Google Maps style left-edge collapse/expand notch tab */}
+          {/* Left-edge collapse/expand notch tab */}
           {isWide && (
             <Pressable
               onPress={() => setSidebarOpen((o) => !o)}
@@ -666,7 +834,10 @@ function FootTrafficScreen() {
                 vibeMode={vibeMode}
                 extrovertMinCrowd={extrovertMinCrowd}
                 savedPlaceIds={savedPlaceIds}
+                checkingLiveId={checkingLiveId}
                 onSelectPlace={handleSelectPlace}
+                onReportCrowd={handleReportCrowd}
+                onCheckLiveTraffic={handleCheckLiveTraffic}
               />
             </View>
           )}
@@ -685,7 +856,7 @@ function FootTrafficScreen() {
             </View>
           )}
 
-          {/* Floating Top Controls */}
+          {/* Floating Top Controls + "Search This Area" Button (/search-venues) */}
           {isWide ? (
             <View
               className="absolute top-3 left-3 right-4 z-30 gap-2"
@@ -704,11 +875,11 @@ function FootTrafficScreen() {
                         setSearchPin(null);
                         setSidebarTab("explore");
                         setSidebarOpen(true);
-                        loadPlaces({ isNewSearch: true });
+                        loadFreeVenues({ isNewSearch: true });
                       }}
                       onLocateMe={handleLocateMe}
-                      isLiveGoogle={apiKey.trim().length > 0 && !apiError}
-                      onOpenSettings={() => setSettingsOpen(true)}
+                      userTier={userTier}
+                      onToggleTier={handleToggleTier}
                       isLoading={isLoading}
                     />
                   </View>
@@ -725,23 +896,21 @@ function FootTrafficScreen() {
                 </View>
               </View>
 
-              {showSearchAreaBtn && (
-                <Pressable
-                  onPress={handleSearchThisArea}
-                  className="self-center bg-white px-4 py-2 rounded-full flex-row items-center"
-                  style={{
-                    shadowColor: "#000",
-                    shadowOpacity: 0.16,
-                    shadowRadius: 8,
-                    elevation: 4,
-                  }}
-                >
-                  <Feather name="refresh-cw" size={12} color="#1a73e8" />
-                  <Text className="text-xs font-medium text-[#1a73e8] ml-1.5">
-                    Search this area
-                  </Text>
-                </Pressable>
-              )}
+              <Pressable
+                onPress={handleSearchThisArea}
+                className="self-center bg-white px-4 py-2 rounded-full flex-row items-center"
+                style={{
+                  shadowColor: "#000",
+                  shadowOpacity: 0.16,
+                  shadowRadius: 8,
+                  elevation: 4,
+                }}
+              >
+                <Feather name="search" size={12} color="#1a73e8" />
+                <Text className="text-xs font-semibold text-[#1a73e8] ml-1.5">
+                  {isLoading ? "Searching area…" : "Search This Area"}
+                </Text>
+              </Pressable>
             </View>
           ) : (
             <View
@@ -753,7 +922,7 @@ function FootTrafficScreen() {
                 onChangeSearch={setSearchQuery}
                 onSubmitSearch={() => {
                   setMobileViewMode("map");
-                  loadPlaces({ isNewSearch: true });
+                  loadFreeVenues({ isNewSearch: true });
                 }}
                 selectedCategory={category}
                 onSelectCategory={(cat) => {
@@ -761,8 +930,8 @@ function FootTrafficScreen() {
                   setSelectedPlaceId(null);
                 }}
                 onLocateMe={handleLocateMe}
-                isLiveGoogle={apiKey.trim().length > 0 && !apiError}
-                onOpenSettings={() => setSettingsOpen(true)}
+                userTier={userTier}
+                onToggleTier={handleToggleTier}
                 isLoading={isLoading}
                 showCategories={mobileViewMode !== "saved"}
               />
@@ -776,21 +945,21 @@ function FootTrafficScreen() {
                   onChangeExtrovertMinCrowd={setExtrovertMinCrowd}
                 />
               )}
-              {showSearchAreaBtn && mobileViewMode === "map" && (
+              {mobileViewMode === "map" && (
                 <Pressable
                   onPress={handleSearchThisArea}
                   className="self-center bg-white px-4 py-2 rounded-full flex-row items-center shadow-md"
                 >
-                  <Feather name="refresh-cw" size={12} color="#1a73e8" />
-                  <Text className="text-xs font-medium text-[#1a73e8] ml-1.5">
-                    Search this area
+                  <Feather name="search" size={12} color="#1a73e8" />
+                  <Text className="text-xs font-semibold text-[#1a73e8] ml-1.5">
+                    {isLoading ? "Searching area…" : "Search This Area"}
                   </Text>
                 </Pressable>
               )}
             </View>
           )}
 
-          {/* Google Maps Style Bottom-Left Layers Tile + Live Traffic Scale */}
+          {/* Bottom-Left Layers Tile + Live Traffic Scale */}
           {(isWide || (mobileViewMode === "map" && !selectedPlace)) && (
             <View className="absolute bottom-5 left-4 z-20 flex-row items-end gap-2.5">
               <Pressable
@@ -840,12 +1009,12 @@ function FootTrafficScreen() {
                   Live traffic
                 </Text>
                 <View className="flex-row items-center gap-1">
-                  <Text className="text-[10px] text-[#70757a]">Quiet</Text>
+                  <Text className="text-[10px] text-[#70757a]">Low</Text>
                   <View className="w-3.5 h-1.5 rounded-l-full bg-[#10B981]" />
                   <View className="w-3.5 h-1.5 bg-[#F59E0B]" />
                   <View className="w-3.5 h-1.5 bg-[#F97316]" />
                   <View className="w-3.5 h-1.5 rounded-r-full bg-[#EF4444]" />
-                  <Text className="text-[10px] text-[#70757a]">Packed</Text>
+                  <Text className="text-[10px] text-[#70757a]">Busy</Text>
                 </View>
               </View>
             </View>
@@ -859,7 +1028,9 @@ function FootTrafficScreen() {
                   setMobileViewMode((m) => (m === "saved" ? "map" : "saved"))
                 }
                 className={`px-3.5 py-2.5 rounded-full shadow-lg flex-row items-center ${
-                  mobileViewMode === "saved" ? "bg-[#00796b]" : "bg-white border border-slate-200"
+                  mobileViewMode === "saved"
+                    ? "bg-[#00796b]"
+                    : "bg-white border border-slate-200"
                 }`}
               >
                 <Feather
@@ -901,7 +1072,7 @@ function FootTrafficScreen() {
             <View
               className={`absolute z-40 ${
                 isWide
-                  ? "bottom-5 right-5 w-[380px]"
+                  ? "bottom-5 right-5 w-[390px]"
                   : "bottom-0 left-0 right-0"
               }`}
             >
@@ -909,6 +1080,9 @@ function FootTrafficScreen() {
                 place={selectedPlace}
                 isSaved={savedPlaceIds.has(selectedPlace.id)}
                 extrovertMinCrowd={extrovertMinCrowd}
+                isCheckingLive={checkingLiveId === selectedPlace.id}
+                onReportCrowd={handleReportCrowd}
+                onCheckLiveTraffic={handleCheckLiveTraffic}
                 onPressSave={(p) => setSaveModalPlace(p)}
                 onClose={() => {
                   setSelectedPlaceId(null);
@@ -929,22 +1103,16 @@ function FootTrafficScreen() {
         onClose={() => setSaveModalPlace(null)}
       />
 
-      <ApiKeyModal
-        visible={settingsOpen}
-        currentKey={apiKey}
-        lastError={apiError}
-        onSave={(k) => {
-          setApiKey(k);
-          if (typeof window !== "undefined" && window.localStorage) {
-            try {
-              if (k) window.localStorage.setItem(STORAGE_KEY, k);
-              else window.localStorage.removeItem(STORAGE_KEY);
-            } catch {
-              // ignore storage errors
-            }
-          }
+      <LiveTrafficUnlockModal
+        visible={unlockModalPlace !== null}
+        place={unlockModalPlace}
+        reason={unlockModalReason}
+        onUnlockWithAd={handleUnlockWithAd}
+        onUpgradeToPro={handleUpgradeToPro}
+        onClose={() => {
+          setUnlockModalPlace(null);
+          setUnlockModalReason(null);
         }}
-        onClose={() => setSettingsOpen(false)}
       />
     </SafeAreaView>
   );

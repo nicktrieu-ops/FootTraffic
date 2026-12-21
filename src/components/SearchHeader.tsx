@@ -17,8 +17,8 @@ interface SearchHeaderProps {
   selectedCategory: PlaceCategory;
   onSelectCategory: (category: PlaceCategory) => void;
   onLocateMe: () => void;
-  isLiveGoogle: boolean;
-  onOpenSettings: () => void;
+  userTier: "free" | "pro";
+  onToggleTier: () => void;
   isLoading: boolean;
   showCategories?: boolean;
 }
@@ -45,8 +45,8 @@ export const SearchBarPill: React.FC<
     | "onChangeSearch"
     | "onSubmitSearch"
     | "onLocateMe"
-    | "isLiveGoogle"
-    | "onOpenSettings"
+    | "userTier"
+    | "onToggleTier"
     | "isLoading"
   >
 > = ({
@@ -54,8 +54,8 @@ export const SearchBarPill: React.FC<
   onChangeSearch,
   onSubmitSearch,
   onLocateMe,
-  isLiveGoogle,
-  onOpenSettings,
+  userTier,
+  onToggleTier,
   isLoading,
 }) => (
   <View
@@ -74,7 +74,7 @@ export const SearchBarPill: React.FC<
       onChangeText={onChangeSearch}
       onSubmitEditing={onSubmitSearch}
       returnKeyType="search"
-      placeholder="Search Google Maps"
+      placeholder="Search any city or place..."
       placeholderTextColor="#70757a"
       className="flex-1 ml-3 text-sm text-[#202124] font-normal"
     />
@@ -99,23 +99,23 @@ export const SearchBarPill: React.FC<
     </Pressable>
 
     <Pressable
-      onPress={onOpenSettings}
-      className={`flex-row items-center px-2 py-1 rounded-full ${
-        isLiveGoogle ? "bg-emerald-50" : "bg-[#f1f3f4]"
+      onPress={onToggleTier}
+      className={`flex-row items-center px-2.5 py-1 rounded-full ${
+        userTier === "pro" ? "bg-indigo-600" : "bg-[#f1f3f4]"
       }`}
-      accessibilityLabel="Configure Google Places API key"
+      accessibilityLabel={`Current plan: ${userTier}. Tap to toggle Free or Pro`}
     >
       <View
-        className={`w-2 h-2 rounded-full mr-1.5 ${
-          isLiveGoogle ? "bg-emerald-500" : "bg-amber-500"
+        className={`w-1.5 h-1.5 rounded-full mr-1.5 ${
+          userTier === "pro" ? "bg-emerald-300" : "bg-slate-400"
         }`}
       />
       <Text
-        className={`text-[11px] font-medium ${
-          isLiveGoogle ? "text-emerald-800" : "text-[#3c4043]"
+        className={`text-[11px] font-semibold ${
+          userTier === "pro" ? "text-white" : "text-[#3c4043]"
         }`}
       >
-        {isLoading ? "Syncing…" : isLiveGoogle ? "Live" : "Demo"}
+        {isLoading ? "Syncing…" : userTier === "pro" ? "Pro" : "Free"}
       </Text>
     </Pressable>
   </View>
@@ -210,8 +210,8 @@ export const SearchHeader: React.FC<SearchHeaderProps> = ({
         onChangeSearch={props.onChangeSearch}
         onSubmitSearch={props.onSubmitSearch}
         onLocateMe={props.onLocateMe}
-        isLiveGoogle={props.isLiveGoogle}
-        onOpenSettings={props.onOpenSettings}
+        userTier={props.userTier}
+        onToggleTier={props.onToggleTier}
         isLoading={props.isLoading}
       />
       {showCategories && (

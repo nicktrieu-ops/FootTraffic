@@ -24,6 +24,10 @@ export interface HourlyCrowdPoint {
   level: number; // 0 - 100
 }
 
+export type CommunityCrowdStatus = "low" | "moderate" | "busy";
+
+export type UserTier = "free" | "pro";
+
 export interface PlaceTraffic {
   id: string;
   name: string;
@@ -38,6 +42,12 @@ export interface PlaceTraffic {
   /** 0 (empty) to 100 (packed) */
   crowdLevel: number;
   crowdTier: CrowdTier;
+  /** Community-reported status (Low / Moderate / Busy) */
+  communityStatus?: CommunityCrowdStatus;
+  communityReportCount?: number;
+  /** True after an explicit /get-live-traffic lookup succeeded */
+  liveTrafficVerified?: boolean;
+  liveTrafficUpdatedAt?: string;
   /** Estimated wait time in minutes */
   estimatedWaitMins: number;
   /** 24-hour crowd curve for today */
@@ -46,8 +56,8 @@ export interface PlaceTraffic {
   quietestWindow: string;
   /** Distance from map center in km */
   distanceKm: number;
-  /** Whether this place came from live Google Places API or built-in sample data */
-  source: "google_places" | "demo";
+  /** Whether this place came from live proxy, Google Places, or free OSM/demo data */
+  source: "google_places" | "demo" | "osm_proxy";
   googleMapsUri?: string;
   primaryTypeLabel?: string;
   editorialSummary?: string;
