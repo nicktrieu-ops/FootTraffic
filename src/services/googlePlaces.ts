@@ -754,11 +754,14 @@ export function getDemoPlacesTraffic(params: {
 }): PlaceTraffic[] {
   const { center, category, searchQuery, locationLabel } = params;
   const q = searchQuery?.trim().toLowerCase() ?? "";
+  const isOutsideDefault =
+    calculateDistanceKm(DEFAULT_CENTER, center) > 5;
+  const effectiveLabel =
+    locationLabel || (isOutsideDefault ? "this area" : undefined);
 
   return DEMO_SEEDS.filter((seed) => {
     if (category !== "all" && seed.category !== category) return false;
-    // If locationLabel is set (we geocoded to a new city), don't filter by the city name
-    if (q.length > 0 && !locationLabel) {
+    if (q.length > 0 && !effectiveLabel) {
       const hay = `${seed.name} ${seed.category} ${seed.address}`.toLowerCase();
       return hay.includes(q);
     }
@@ -774,14 +777,17 @@ export function getDemoPlacesTraffic(params: {
       isOpenNow: seed.isOpenNow,
     });
 
+    const catLabel =
+      seed.category.charAt(0).toUpperCase() + seed.category.slice(1);
+
     return {
       id: seed.id,
-      name: locationLabel
-        ? `${seed.name.split(" ")[0]} ${seed.category.charAt(0).toUpperCase() + seed.category.slice(1)} (${locationLabel})`
+      name: effectiveLabel
+        ? `${seed.name.split(" ")[0]} ${catLabel} (${effectiveLabel})`
         : seed.name,
       category: seed.category,
-      address: locationLabel
-        ? `Near ${locationLabel}`
+      address: effectiveLabel
+        ? `Near ${effectiveLabel}`
         : seed.address,
       lat,
       lng,
