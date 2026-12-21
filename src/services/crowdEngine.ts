@@ -440,3 +440,33 @@ export function sortAndFilterPlaces(
   }
   return copy;
 }
+
+export interface BellCurveStats {
+  mean: number;
+  stdDev: number;
+  /** Threshold above which a bar exceeds +1 standard deviation of the bell curve (introverts should avoid). */
+  upperDeviationThreshold: number;
+}
+
+export function computeHourlyBellCurveStats(
+  points: HourlyCrowdPoint[]
+): BellCurveStats {
+  const active = points.filter((p) => p.level > 0);
+  if (active.length === 0) {
+    return { mean: 40, stdDev: 15, upperDeviationThreshold: 55 };
+  }
+  const mean =
+    active.reduce((sum, p) => sum + p.level, 0) / active.length;
+  const variance =
+    active.reduce((sum, p) => sum + (p.level - mean) ** 2, 0) / active.length;
+  const stdDev = Math.sqrt(variance);
+  const upperDeviationThreshold = Math.min(
+    92,
+    Math.max(35, Math.round(mean + stdDev))
+  );
+  return {
+    mean: Math.round(mean),
+    stdDev: Math.round(stdDev),
+    upperDeviationThreshold,
+  };
+}
