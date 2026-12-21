@@ -125,19 +125,21 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
                   {isOpen ? "Open" : "Closed"}
                 </Text>
               </View>
-              <Text className="text-xs text-[#70757a]">·</Text>
               {place.rating !== undefined && (
-                <View className="flex-row items-center">
-                  <Text className="text-xs font-medium text-[#202124]">
-                    {place.rating.toFixed(1)}
-                  </Text>
-                  <Text className="text-xs text-[#fbbc04] mx-0.5">★</Text>
-                  {place.userRatingCount !== undefined && (
-                    <Text className="text-xs text-[#70757a]">
-                      ({place.userRatingCount.toLocaleString()})
+                <>
+                  <Text className="text-xs text-[#70757a]">·</Text>
+                  <View className="flex-row items-center">
+                    <Text className="text-xs font-medium text-[#202124]">
+                      {place.rating.toFixed(1)}
                     </Text>
-                  )}
-                </View>
+                    <Text className="text-xs text-[#fbbc04] mx-0.5">★</Text>
+                    {place.userRatingCount !== undefined && (
+                      <Text className="text-xs text-[#70757a]">
+                        ({place.userRatingCount.toLocaleString()})
+                      </Text>
+                    )}
+                  </View>
+                </>
               )}
               {place.priceLevel && (
                 <>
