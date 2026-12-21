@@ -13,24 +13,26 @@ export interface ProPlanConfig {
 }
 
 export const FREE_MAX_SAVED_VENUES = 3;
-export const PRO_MONTHLY_LOOKUP_LIMIT = 150;
+export const PRO_MONTHLY_LOOKUP_LIMIT = 120;
 export const REVENUECAT_ENTITLEMENT_ID = "pro";
+/** Free tier: show an interstitial ad at most once per this many searches. */
+export const INTERSTITIAL_EVERY_N_SEARCHES = 3;
 
 export const PRO_PLANS: Record<ProPlanId, ProPlanConfig> = {
   pro_annual: {
     id: "pro_annual",
     productId: "foottraffic_pro_annual",
     title: "Pro Annual",
-    priceString: "$49.99",
+    priceString: "$19.99",
     periodLabel: "/ year",
-    monthlyEquivalent: "$4.17 / mo",
-    badge: "SAVE 40%",
+    monthlyEquivalent: "Just $1.67 / mo",
+    badge: "SAVE 44% — $1.67/mo",
   },
   pro_monthly: {
     id: "pro_monthly",
     productId: "foottraffic_pro_monthly",
     title: "Pro Monthly",
-    priceString: "$6.99",
+    priceString: "$2.99",
     periodLabel: "/ month",
     monthlyEquivalent: "Billed monthly",
   },

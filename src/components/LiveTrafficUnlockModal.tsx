@@ -83,7 +83,7 @@ export const LiveTrafficUnlockModal: React.FC<LiveTrafficUnlockModalProps> = ({
 
           <Text className="text-xs text-[#5f6368] leading-5 mb-4">
             {reason ??
-              `Check real-time in-app crowd density for ${place.name}. Free users can watch a short ad to unlock a live lookup, or upgrade to Pro ($6.99/mo or $49.99/yr).`}
+              `Check real-time in-app crowd density for ${place.name}. Free users can watch a short ad to unlock a live lookup, or upgrade to Pro ($2.99/mo or $19.99/yr).`}
           </Text>
 
           {adCountdown !== null ? (

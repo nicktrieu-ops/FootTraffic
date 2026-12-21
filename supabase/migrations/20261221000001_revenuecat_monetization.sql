@@ -8,7 +8,7 @@ ALTER TABLE public.user_profiles
 CREATE INDEX IF NOT EXISTS idx_user_profiles_is_pro
   ON public.user_profiles (is_pro);
 
--- Resets a Pro user's 150-lookup monthly allowance on subscription start or renewal
+-- Resets a Pro user's 120-lookup monthly allowance on subscription start or renewal
 CREATE OR REPLACE FUNCTION public.reset_user_monthly_usage(
   p_user_id TEXT,
   p_billing_cycle TEXT

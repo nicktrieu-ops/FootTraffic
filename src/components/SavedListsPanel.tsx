@@ -8,6 +8,10 @@ import {
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import {
+  INTROVERT_SPOT_SHORTCUTS,
+  IntrovertSpotShortcut,
+} from "../constants/introvertSpots";
+import {
   MARKER_COLOR_OPTIONS,
   MARKER_ICON_OPTIONS,
   MarkerIconType,
@@ -23,6 +27,7 @@ interface SavedListsPanelProps {
   onDeleteList: (listId: string) => void;
   onSelectSavedPlace: (place: SavedPlaceItem) => void;
   onRemovePlaceFromList: (listId: string, placeId: string) => void;
+  onSelectIntrovertSpot?: (spot: IntrovertSpotShortcut) => void;
 }
 
 const FEATHER_ICON: Record<MarkerIconType, keyof typeof Feather.glyphMap> = {
@@ -42,6 +47,7 @@ export const SavedListsPanel: React.FC<SavedListsPanelProps> = ({
   onDeleteList,
   onSelectSavedPlace,
   onRemovePlaceFromList,
+  onSelectIntrovertSpot,
 }) => {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
@@ -266,7 +272,7 @@ export const SavedListsPanel: React.FC<SavedListsPanelProps> = ({
         )}
       </View>
 
-      {/* Lists Rows */}
+      {/* Lists Rows + Common Introvert Places */}
       <FlatList
         data={lists}
         keyExtractor={(item) => item.id}
@@ -311,6 +317,37 @@ export const SavedListsPanel: React.FC<SavedListsPanelProps> = ({
             )}
           </Pressable>
         )}
+        ListFooterComponent={
+          onSelectIntrovertSpot ? (
+            <View className="px-4 pt-4 pb-6">
+              <View className="flex-row items-center gap-1.5 mb-2.5">
+                <Feather name="headphones" size={13} color="#4f46e5" />
+                <Text className="text-xs font-semibold uppercase tracking-wider text-indigo-700">
+                  Introvert Go-To Places
+                </Text>
+              </View>
+              <View className="flex-row flex-wrap gap-2">
+                {INTROVERT_SPOT_SHORTCUTS.map((spot) => (
+                  <Pressable
+                    key={spot.id}
+                    onPress={() => onSelectIntrovertSpot(spot)}
+                    className="flex-row items-center px-3 py-2 rounded-xl border border-slate-200/80 bg-white active:bg-slate-50"
+                  >
+                    <View
+                      className="w-6 h-6 rounded-full items-center justify-center mr-2"
+                      style={{ backgroundColor: spot.bg }}
+                    >
+                      <Feather name={spot.icon} size={12} color={spot.color} />
+                    </View>
+                    <Text className="text-xs font-medium text-[#202124]">
+                      {spot.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : undefined
+        }
       />
     </View>
   );

@@ -2,8 +2,8 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { createSupabaseAdmin } from "../_shared/supabaseAdmin.ts";
 
-const PRO_MONTHLY_PRICE = 6.99;
-const PRO_ANNUAL_MRR = 49.99 / 12;
+const PRO_MONTHLY_PRICE = 2.99;
+const PRO_ANNUAL_MRR = 19.99 / 12;
 
 function currentBillingCycle(): string {
   const now = new Date();

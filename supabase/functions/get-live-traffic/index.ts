@@ -8,7 +8,7 @@ import {
 import { createSupabaseAdmin } from "../_shared/supabaseAdmin.ts";
 
 const FIFTEEN_MINS_MS = 15 * 60 * 1000;
-const PRO_MONTHLY_SOFT_CAP = 150;
+const PRO_MONTHLY_SOFT_CAP = 120;
 
 function currentBillingCycle(): string {
   const now = new Date();

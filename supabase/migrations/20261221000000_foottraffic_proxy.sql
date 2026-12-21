@@ -1,6 +1,6 @@
 -- FootTraffic Backend Proxy Schema
 -- Enforces 7-day static venue cache, 15-minute live traffic cache,
--- and per-user rate limits (Free + Rewarded Ad token, Pro 150/month cap).
+-- and per-user rate limits (Free + Rewarded Ad token, Pro 120/month cap).
 
 -- 1. Static Venue Cache (7-day TTL, keyed by precision-6 geohash + category)
 CREATE TABLE IF NOT EXISTS public.venue_cache (
@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. Per-User Monthly Live Lookup Usage (30-day billing cycle soft cap: 150 for Pro)
+-- 4. Per-User Monthly Live Lookup Usage (30-day billing cycle soft cap: 120 for Pro)
 CREATE TABLE IF NOT EXISTS public.user_monthly_usage (
   user_id TEXT NOT NULL,
   billing_cycle TEXT NOT NULL, -- e.g. '2026-12'

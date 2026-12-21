@@ -30,5 +30,5 @@ These rules are mandatory for all changes to the FootTraffic codebase (web, Andr
 ## 5. Per-User Backend Rate Limits
 - Enforce per-user rate limits on the backend:
   - **Free users**: `0` direct paid API calls unless they present a verified **Rewarded Ad token**.
-  - **Pro users**: soft fair-use cap of `150` live lookups per `30-day` billing cycle.
+  - **Pro users**: soft fair-use cap of `120` live lookups per `30-day` billing cycle.
 - Reject or gracefully downgrade requests exceeding quota to cached data + the free Google Maps deep link.

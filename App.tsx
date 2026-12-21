@@ -17,6 +17,8 @@ import { LiveTrafficUnlockModal } from "./src/components/LiveTrafficUnlockModal"
 import { PaywallModal } from "./src/components/PaywallModal";
 import { PlaceDetailSheet } from "./src/components/PlaceDetailSheet";
 import { PlaceListDrawer } from "./src/components/PlaceListDrawer";
+import { ProfileMenuDrawer } from "./src/components/ProfileMenuDrawer";
+import { IntrovertSpotShortcut } from "./src/constants/introvertSpots";
 import { SavedListsPanel } from "./src/components/SavedListsPanel";
 import { SaveToListModal } from "./src/components/SaveToListModal";
 import {
@@ -150,6 +152,7 @@ function FootTrafficScreen() {
   const [searchPin, setSearchPin] = useState<Coordinates | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [sidebarTab, setSidebarTab] = useState<"explore" | "saved">("explore");
+  const [profileMenuOpen, setProfileMenuOpen] = useState<boolean>(false);
   const [savedLists, setSavedLists] = useState<SavedList[]>(loadSavedLists);
   const [activeSavedListId, setActiveSavedListId] = useState<string | null>(
     null
@@ -371,9 +374,25 @@ function FootTrafficScreen() {
     []
   );
 
+  const handleSelectIntrovertSpot = useCallback(
+    (spot: IntrovertSpotShortcut) => {
+      trackEvent("introvert_spot_selected", { spot: spot.id });
+      setSidebarTab("explore");
+      setSidebarOpen(true);
+      setVibeMode("introvert");
+      setCategory(spot.category);
+      setSearchQuery(spot.searchTerm ?? "");
+      setSelectedPlaceId(null);
+      setSelectedSavedOverride(null);
+      if (!isWide) setMobileViewMode("list");
+      loadFreeVenues({ cat: spot.category, query: "", targetCenter: center });
+    },
+    [center, isWide, loadFreeVenues]
+  );
+
   const handleTierPillPress = () => {
     if (userTier === "free") {
-      openPaywall("Upgrade to FootTraffic Pro for ad-free browsing, 150 live lookups/month, and unlimited saved venues.");
+      openPaywall("Upgrade to FootTraffic Pro for ad-free browsing, 120 live checks/month, and unlimited saved venues.");
     } else {
       // Allow toggling back to Free during testing
       setUserTier("free");
@@ -770,6 +789,13 @@ function FootTrafficScreen() {
         {isWide && (
           <View className="w-[68px] bg-[#f8fafd] border-r border-slate-200/80 items-center pt-4 gap-4 z-30">
             <Pressable
+              onPress={() => setProfileMenuOpen(true)}
+              className="w-10 h-10 rounded-full items-center justify-center active:bg-slate-200"
+              accessibilityLabel="Open menu and profile"
+            >
+              <Feather name="menu" size={22} color="#5f6368" />
+            </Pressable>
+            <Pressable
               onPress={() => {
                 setSidebarTab("explore");
                 setSidebarOpen(true);
@@ -879,6 +905,7 @@ function FootTrafficScreen() {
                 onDeleteList={handleDeleteList}
                 onSelectSavedPlace={handleSelectSavedItem}
                 onRemovePlaceFromList={handleRemovePlaceFromList}
+                onSelectIntrovertSpot={handleSelectIntrovertSpot}
               />
             ) : (
               <>
@@ -992,6 +1019,7 @@ function FootTrafficScreen() {
                 onDeleteList={handleDeleteList}
                 onSelectSavedPlace={handleSelectSavedItem}
                 onRemovePlaceFromList={handleRemovePlaceFromList}
+                onSelectIntrovertSpot={handleSelectIntrovertSpot}
               />
             </View>
           )}
@@ -1287,7 +1315,7 @@ function FootTrafficScreen() {
           setUnlockModalPlace(null);
           setUnlockModalReason(null);
           openPaywall(
-            `Unlock instant 1-tap live traffic for ${place.name} and up to 150 lookups/month.`,
+            `Unlock instant 1-tap live traffic for ${place.name} and up to 120 live checks/month.`,
             place
           );
         }}
@@ -1295,6 +1323,42 @@ function FootTrafficScreen() {
           setUnlockModalPlace(null);
           setUnlockModalReason(null);
         }}
+      />
+
+      <ProfileMenuDrawer
+        visible={profileMenuOpen}
+        userId={userIdRef.current}
+        userTier={userTier}
+        areaLabel={areaLabel}
+        savedCount={savedLists.reduce((n, l) => n + l.places.length, 0)}
+        reportsCount={Object.keys(communityReports).length}
+        sidebarOpen={sidebarOpen}
+        preference={preference}
+        onToggleSidebar={setSidebarOpen}
+        onSelectSaved={() => {
+          setSidebarTab("saved");
+          setSidebarOpen(true);
+          if (!isWide) setMobileViewMode("saved");
+        }}
+        onSelectExplore={() => {
+          setSidebarTab("explore");
+          setSidebarOpen(true);
+          if (!isWide) setMobileViewMode("map");
+        }}
+        onSelectIntrovertMode={() => {
+          setSidebarTab("explore");
+          setSidebarOpen(true);
+          setVibeMode("introvert");
+          if (!isWide) setMobileViewMode("map");
+        }}
+        onChangePreference={setPreference}
+        onOpenPaywall={() => openPaywall("Upgrade to FootTraffic Pro")}
+        onOpenAdmin={() => {
+          if (typeof window !== "undefined") {
+            window.location.hash = "#/admin";
+          }
+        }}
+        onClose={() => setProfileMenuOpen(false)}
       />
 
       <PaywallModal

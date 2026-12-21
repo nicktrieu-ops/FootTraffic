@@ -15,7 +15,7 @@ Server-side backend proxy enforcing FootTraffic's caching, secret-isolation, and
 - **Input**: `{ "venueId": "osm-123", "venueName": "Cafe Name", "address": "District 1, HCMC", "lat": 10.7769, "lng": 106.7009, "userId": "user_123", "rewardedAdToken": "..." }`
 - **Behavior**:
   - Verifies user tier in `user_profiles`:
-    - **`pro`** (active & under **150 live lookups / 30-day cycle** soft cap): allowed.
+    - **`pro`** (active & under **120 live lookups / 30-day cycle** soft cap): allowed.
     - **`free`**: requires a valid single-use HMAC-SHA256 `rewardedAdToken` (verified via `REWARDED_AD_SECRET` and recorded in `rewarded_ad_tokens`).
     - Unauthorized / over-cap requests receive **HTTP 402** + a free Google Maps deep link.
   - Checks `live_traffic_cache` for `venueId` updated within the last **15 minutes**. Returns cached data immediately without calling external APIs.
@@ -25,7 +25,7 @@ Server-side backend proxy enforcing FootTraffic's caching, secret-isolation, and
 - **Authorization**: `Bearer <REVENUECAT_WEBHOOK_AUTH_KEY>` (configure in RevenueCat Dashboard → Project Settings → Integrations → Webhooks).
 - **Behavior**:
   - Syncs `user_profiles.is_pro`, `tier`, `pro_plan`, and `pro_expires_at` on `INITIAL_PURCHASE`, `RENEWAL`, `CANCELLATION`, `EXPIRATION`, and `BILLING_ISSUE`.
-  - Automatically resets the user's `150` monthly live lookup allowance (`reset_user_monthly_usage`) on `INITIAL_PURCHASE` and `RENEWAL`.
+  - Automatically resets the user's `120` monthly live lookup allowance (`reset_user_monthly_usage`) on `INITIAL_PURCHASE` and `RENEWAL`.
 
 ### 4. `POST /functions/v1/track-event`
 - Receives batched frontend events from `trackEvent(eventName, metadata)`, upserts `users_crm` (updating `last_active_at`, `city`, `platform`, `acquisition_source`, and `crowd_reports_count`), and bulk-inserts into `analytics_events`.

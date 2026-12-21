@@ -81,7 +81,7 @@ serve(async (req: Request) => {
         updated_at: new Date().toISOString(),
       });
 
-      // Reset the 150-lookup monthly allowance on initial purchase or renewal
+      // Reset the 120-lookup monthly allowance on initial purchase or renewal
       if (eventType === "INITIAL_PURCHASE" || eventType === "RENEWAL") {
         await supabase.rpc("reset_user_monthly_usage", {
           p_user_id: userId,

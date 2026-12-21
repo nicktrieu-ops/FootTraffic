@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import {
+  PRO_MONTHLY_LOOKUP_LIMIT,
   PRO_PLANS,
   ProPlanId,
   purchaseProPlan,
@@ -22,23 +23,23 @@ const PRO_FEATURES: {
 }[] = [
   {
     icon: "slash",
-    title: "100% Ad-Free Experience",
-    desc: "Zero banner ads or rewarded video interruptions",
+    title: "Zero Ads",
+    desc: "Banner and interstitial ads removed immediately",
   },
   {
     icon: "activity",
-    title: "Instant 1-Tap Live Traffic",
-    desc: "Up to 150 live in-app crowd lookups every month",
+    title: "Instant 1-Tap Live Checks",
+    desc: `No ads to watch · up to ${PRO_MONTHLY_LOOKUP_LIMIT} live checks per month`,
   },
   {
     icon: "bookmark",
-    title: "Unlimited Saved Venues & Lists",
-    desc: "Save more than 3 favorites with custom map markers",
+    title: "Unlimited Saved Quiet Spots",
+    desc: "Save more than 3 places with custom map markers",
   },
   {
     icon: "bell",
-    title: "Smart Busyness Alerts",
-    desc: "Get alerted when your favorite spots drop to Quiet",
+    title: "Alert Me When Quiet",
+    desc: "Get notified when your favorite spots drop to quiet",
   },
 ];
 
@@ -89,17 +90,18 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
         <View className="w-full max-w-md bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-200 max-h-[90vh]">
           {/* Hero Header */}
           <View className="bg-slate-900 px-6 pt-5 pb-5">
-            <View className="flex-row items-center justify-between mb-2">
-              <View className="flex-row items-center gap-2">
-                <View className="w-8 h-8 rounded-xl bg-indigo-500 items-center justify-center">
+            <View className="flex-row items-start justify-between mb-2">
+              <View className="flex-row items-start gap-3 flex-1 pr-3">
+                <View className="w-8 h-8 rounded-xl bg-indigo-500 items-center justify-center mt-0.5">
                   <Feather name="zap" size={17} color="#ffffff" />
                 </View>
-                <View>
-                  <Text className="text-base font-extrabold text-white tracking-tight">
-                    FootTraffic Pro
+                <View className="flex-1">
+                  <Text className="text-lg font-extrabold text-white tracking-tight">
+                    Skip the Crowds & the Ads
                   </Text>
-                  <Text className="text-[11px] text-indigo-200">
-                    Skip the crowds, effortlessly
+                  <Text className="text-xs text-indigo-200 mt-1 leading-4">
+                    Instant live crowd levels and quiet-time alerts for less
+                    than a cup of coffee.
                   </Text>
                 </View>
               </View>
@@ -142,7 +144,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               ))}
             </View>
 
-            {/* Plan Selector Cards (Annual $49.99/yr Save 40% & Monthly $6.99/mo) */}
+            {/* Plan Selector Cards (Annual $19.99/yr Save 44% & Monthly $2.99/mo) */}
             <View className="gap-2.5 mb-4">
               {(["pro_annual", "pro_monthly"] as ProPlanId[]).map((planId) => {
                 const plan = PRO_PLANS[planId];
@@ -182,6 +184,11 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
                             </View>
                           )}
                         </View>
+                        {planId === "pro_annual" && (
+                          <Text className="text-[11px] font-bold text-indigo-700 mt-0.5">
+                            Best Value — Save 44%
+                          </Text>
+                        )}
                         <Text className="text-xs text-[#5f6368] mt-0.5">
                           {plan.monthlyEquivalent}
                         </Text>
@@ -220,17 +227,16 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({
               </Text>
             </Pressable>
 
-            {/* Footer: Restore Purchases + Store Terms */}
-            <View className="flex-row items-center justify-center gap-4 mt-3">
+            {/* Footer: Restore Purchases + Free tier link */}
+            <View className="items-center mt-3 gap-2">
+              <Pressable onPress={onClose}>
+                <Text className="text-xs text-[#70757a] underline">
+                  Continue with Free Ad-Supported Version
+                </Text>
+              </Pressable>
               <Pressable onPress={handleRestore} disabled={isProcessing}>
                 <Text className="text-xs font-medium text-[#1a73e8]">
                   Restore Purchases
-                </Text>
-              </Pressable>
-              <Text className="text-xs text-slate-300">|</Text>
-              <Pressable onPress={onClose}>
-                <Text className="text-xs font-medium text-[#5f6368]">
-                  Maybe later
                 </Text>
               </Pressable>
             </View>

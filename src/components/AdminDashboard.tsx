@@ -224,7 +224,7 @@ function computeKpisFromUsers(
   const proAnnualCount = users.filter((u) => u.tier === "pro_annual").length;
   const activeProSubscribers = proMonthlyCount + proAnnualCount;
   const mrrUsd = Number(
-    (proMonthlyCount * 6.99 + proAnnualCount * (49.99 / 12)).toFixed(2)
+    (proMonthlyCount * 2.99 + proAnnualCount * (19.99 / 12)).toFixed(2)
   );
   const totalApiSpendMtd = Number(
     users.reduce((sum, u) => sum + Number(u.total_api_cost_usd || 0), 0).toFixed(2)
@@ -570,7 +570,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             {
               label: "Monthly Recurring Revenue",
               value: `$${kpis.mrrUsd.toFixed(2)}`,
-              sub: "USD MRR ($6.99/mo & $49.99/yr)",
+              sub: "USD MRR ($2.99/mo & $19.99/yr)",
               icon: "dollar-sign" as const,
               color: "#059669",
             },
@@ -735,7 +735,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <View className="flex-row items-center gap-4">
                   <View className="items-end">
                     <Text className="text-xs font-bold text-[#202124]">
-                      {u.monthly_live_checks_used} / 150 checks
+                      {u.monthly_live_checks_used} / 120 checks
                     </Text>
                     <Text className="text-[11px] text-[#5f6368]">
                       API cost: ${Number(u.total_api_cost_usd).toFixed(3)}
