@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Linking, Modal, Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { showNativeRewardedAd } from "../services/admob";
 import { buildFreeGoogleMapsDeepLink } from "../services/backendProxy";
 import { PlaceTraffic } from "../types/place";
 
@@ -8,8 +9,8 @@ interface LiveTrafficUnlockModalProps {
   visible: boolean;
   place: PlaceTraffic | null;
   reason?: string | null;
-  onUnlockWithAd: (place: PlaceTraffic) => void;
-  onUpgradeToPro: (place: PlaceTraffic) => void;
+  onUnlockWithAd: (place: PlaceTraffic, token?: string) => void;
+  onOpenPaywall: (place: PlaceTraffic) => void;
   onClose: () => void;
 }
 
@@ -18,7 +19,7 @@ export const LiveTrafficUnlockModal: React.FC<LiveTrafficUnlockModalProps> = ({
   place,
   reason,
   onUnlockWithAd,
-  onUpgradeToPro,
+  onOpenPaywall,
   onClose,
 }) => {
   const [adCountdown, setAdCountdown] = useState<number | null>(null);
@@ -31,7 +32,7 @@ export const LiveTrafficUnlockModal: React.FC<LiveTrafficUnlockModalProps> = ({
     if (adCountdown === null || !place) return;
     if (adCountdown <= 0) {
       setAdCountdown(null);
-      onUnlockWithAd(place);
+      onUnlockWithAd(place, `web-ad-preview-${Date.now()}`);
       return;
     }
     const timer = setTimeout(() => setAdCountdown((c) => (c ?? 1) - 1), 1000);
@@ -41,6 +42,17 @@ export const LiveTrafficUnlockModal: React.FC<LiveTrafficUnlockModalProps> = ({
   if (!place) return null;
 
   const freeMapsUrl = buildFreeGoogleMapsDeepLink(place.name, place.address);
+
+  const handleWatchAd = async () => {
+    const res = await showNativeRewardedAd();
+    if (res.rewarded) {
+      onUnlockWithAd(place, res.token);
+      return;
+    }
+    if (res.useWebFallback) {
+      setAdCountdown(2);
+    }
+  };
 
   return (
     <Modal
@@ -71,7 +83,7 @@ export const LiveTrafficUnlockModal: React.FC<LiveTrafficUnlockModalProps> = ({
 
           <Text className="text-xs text-[#5f6368] leading-5 mb-4">
             {reason ??
-              `Check real-time in-app crowd density for ${place.name}. Free users can watch a short ad to unlock a live lookup, or upgrade to Pro (150 live lookups/month).`}
+              `Check real-time in-app crowd density for ${place.name}. Free users can watch a short ad to unlock a live lookup, or upgrade to Pro ($6.99/mo or $49.99/yr).`}
           </Text>
 
           {adCountdown !== null ? (
@@ -88,7 +100,7 @@ export const LiveTrafficUnlockModal: React.FC<LiveTrafficUnlockModalProps> = ({
             <View className="gap-2.5">
               {/* Option 1: Watch Short Ad to Unlock */}
               <Pressable
-                onPress={() => setAdCountdown(2)}
+                onPress={handleWatchAd}
                 className="bg-[#1a73e8] active:bg-[#1557b0] rounded-full py-3 px-4 flex-row items-center justify-center"
               >
                 <Feather name="play-circle" size={16} color="#ffffff" />
@@ -97,14 +109,14 @@ export const LiveTrafficUnlockModal: React.FC<LiveTrafficUnlockModalProps> = ({
                 </Text>
               </Pressable>
 
-              {/* Option 2: Upgrade to Pro */}
+              {/* Option 2: Upgrade to Pro -> Opens Paywall */}
               <Pressable
-                onPress={() => onUpgradeToPro(place)}
+                onPress={() => onOpenPaywall(place)}
                 className="bg-indigo-600 active:bg-indigo-700 rounded-full py-3 px-4 flex-row items-center justify-center"
               >
                 <Feather name="zap" size={15} color="#ffffff" />
                 <Text className="text-white font-semibold text-sm ml-2">
-                  Upgrade to Pro (150/mo)
+                  Upgrade to Pro
                 </Text>
               </Pressable>
 

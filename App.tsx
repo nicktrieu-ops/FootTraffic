@@ -10,8 +10,10 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { Feather } from "@expo/vector-icons";
+import { AdBanner } from "./src/components/AdBanner";
 import { CrowdPreferenceBar } from "./src/components/CrowdPreferenceBar";
 import { LiveTrafficUnlockModal } from "./src/components/LiveTrafficUnlockModal";
+import { PaywallModal } from "./src/components/PaywallModal";
 import { PlaceDetailSheet } from "./src/components/PlaceDetailSheet";
 import { PlaceListDrawer } from "./src/components/PlaceListDrawer";
 import { SavedListsPanel } from "./src/components/SavedListsPanel";
@@ -50,6 +52,11 @@ import {
   geocodeLocation,
   getDemoPlacesTraffic,
 } from "./src/services/googlePlaces";
+import {
+  checkProEntitlement,
+  FREE_MAX_SAVED_VENUES,
+  initializeRevenueCat,
+} from "./src/services/monetization";
 import {
   createSavedList,
   getAllSavedMarkers,
@@ -132,6 +139,10 @@ function FootTrafficScreen() {
   const [unlockModalReason, setUnlockModalReason] = useState<string | null>(
     null
   );
+  const [paywallOpen, setPaywallOpen] = useState<boolean>(false);
+  const [paywallReason, setPaywallReason] = useState<string | null>(null);
+  const [pendingLiveAfterUpgrade, setPendingLiveAfterUpgrade] =
+    useState<PlaceTraffic | null>(null);
   const [searchPin, setSearchPin] = useState<Coordinates | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [sidebarTab, setSidebarTab] = useState<"explore" | "saved">("explore");
@@ -143,6 +154,22 @@ function FootTrafficScreen() {
     null
   );
   const pendingRegionRef = useRef<Coordinates>(DEFAULT_CENTER);
+
+  // Initialize RevenueCat SDK on native iOS/Android and sync active Pro entitlement
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      await initializeRevenueCat(userIdRef.current);
+      const isPro = await checkProEntitlement();
+      if (active && isPro) {
+        setUserTier("pro");
+        persistUserTier("pro");
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /**
    * Zero-waste venue discovery:
@@ -320,13 +347,42 @@ function FootTrafficScreen() {
     [savedLists]
   );
 
-  const handleToggleTier = () => {
-    setUserTier((prev) => {
-      const next: UserTier = prev === "free" ? "pro" : "free";
-      persistUserTier(next);
-      return next;
-    });
+  const openPaywall = useCallback(
+    (reason?: string, pendingPlace?: PlaceTraffic | null) => {
+      setPaywallReason(reason ?? null);
+      setPendingLiveAfterUpgrade(pendingPlace ?? null);
+      setPaywallOpen(true);
+    },
+    []
+  );
+
+  const handleTierPillPress = () => {
+    if (userTier === "free") {
+      openPaywall("Upgrade to FootTraffic Pro for ad-free browsing, 150 live lookups/month, and unlimited saved venues.");
+    } else {
+      // Allow toggling back to Free during testing
+      setUserTier("free");
+      persistUserTier("free");
+    }
   };
+
+  const handlePressSavePlace = useCallback(
+    (place: PlaceTraffic) => {
+      const alreadySaved = savedPlaceIds.has(place.id);
+      if (
+        !alreadySaved &&
+        userTier === "free" &&
+        savedPlaceIds.size >= FREE_MAX_SAVED_VENUES
+      ) {
+        openPaywall(
+          `Free tier includes up to ${FREE_MAX_SAVED_VENUES} saved favorite venues. Upgrade to Pro for unlimited saved places & custom lists!`
+        );
+        return;
+      }
+      setSaveModalPlace(place);
+    },
+    [savedPlaceIds, userTier, openPaywall]
+  );
 
   const handleReportCrowd = useCallback(
     (placeId: string, status: CommunityCrowdStatus) => {
@@ -439,25 +495,25 @@ function FootTrafficScreen() {
   );
 
   const handleUnlockWithAd = useCallback(
-    (place: PlaceTraffic) => {
+    (place: PlaceTraffic, token?: string) => {
       setUnlockModalPlace(null);
       setUnlockModalReason(null);
-      // In production, pass the signed server-verified rewarded ad token here
-      executeLiveTrafficLookup(place, "rewarded-ad-unlocked");
+      executeLiveTrafficLookup(place, token ?? "rewarded-ad-unlocked");
     },
     [executeLiveTrafficLookup]
   );
 
-  const handleUpgradeToPro = useCallback(
-    (place: PlaceTraffic) => {
-      setUserTier("pro");
-      persistUserTier("pro");
-      setUnlockModalPlace(null);
-      setUnlockModalReason(null);
-      executeLiveTrafficLookup(place);
-    },
-    [executeLiveTrafficLookup]
-  );
+  const handleSuccessPro = useCallback(() => {
+    setUserTier("pro");
+    persistUserTier("pro");
+    setPaywallOpen(false);
+    setPaywallReason(null);
+    if (pendingLiveAfterUpgrade) {
+      const target = pendingLiveAfterUpgrade;
+      setPendingLiveAfterUpgrade(null);
+      executeLiveTrafficLookup(target);
+    }
+  }, [pendingLiveAfterUpgrade, executeLiveTrafficLookup]);
 
   // Saved lists handlers
   const updateSavedLists = useCallback(
@@ -738,7 +794,7 @@ function FootTrafficScreen() {
                 }}
                 onLocateMe={handleLocateMe}
                 userTier={userTier}
-                onToggleTier={handleToggleTier}
+                onToggleTier={handleTierPillPress}
                 isLoading={isLoading}
               />
             </View>
@@ -778,6 +834,13 @@ function FootTrafficScreen() {
                   onSelectPlace={handleSelectPlace}
                   onReportCrowd={handleReportCrowd}
                   onCheckLiveTraffic={handleCheckLiveTraffic}
+                />
+
+                <AdBanner
+                  visible={userTier === "free"}
+                  onPressRemoveAds={() =>
+                    openPaywall("Go 100% ad-free with FootTraffic Pro.")
+                  }
                 />
               </>
             )}
@@ -839,6 +902,12 @@ function FootTrafficScreen() {
                 onReportCrowd={handleReportCrowd}
                 onCheckLiveTraffic={handleCheckLiveTraffic}
               />
+              <AdBanner
+                visible={userTier === "free"}
+                onPressRemoveAds={() =>
+                  openPaywall("Go 100% ad-free with FootTraffic Pro.")
+                }
+              />
             </View>
           )}
 
@@ -879,7 +948,7 @@ function FootTrafficScreen() {
                       }}
                       onLocateMe={handleLocateMe}
                       userTier={userTier}
-                      onToggleTier={handleToggleTier}
+                      onToggleTier={handleTierPillPress}
                       isLoading={isLoading}
                     />
                   </View>
@@ -931,7 +1000,7 @@ function FootTrafficScreen() {
                 }}
                 onLocateMe={handleLocateMe}
                 userTier={userTier}
-                onToggleTier={handleToggleTier}
+                onToggleTier={handleTierPillPress}
                 isLoading={isLoading}
                 showCategories={mobileViewMode !== "saved"}
               />
@@ -1083,7 +1152,7 @@ function FootTrafficScreen() {
                 isCheckingLive={checkingLiveId === selectedPlace.id}
                 onReportCrowd={handleReportCrowd}
                 onCheckLiveTraffic={handleCheckLiveTraffic}
-                onPressSave={(p) => setSaveModalPlace(p)}
+                onPressSave={handlePressSavePlace}
                 onClose={() => {
                   setSelectedPlaceId(null);
                   setSelectedSavedOverride(null);
@@ -1108,10 +1177,28 @@ function FootTrafficScreen() {
         place={unlockModalPlace}
         reason={unlockModalReason}
         onUnlockWithAd={handleUnlockWithAd}
-        onUpgradeToPro={handleUpgradeToPro}
+        onOpenPaywall={(place) => {
+          setUnlockModalPlace(null);
+          setUnlockModalReason(null);
+          openPaywall(
+            `Unlock instant 1-tap live traffic for ${place.name} and up to 150 lookups/month.`,
+            place
+          );
+        }}
         onClose={() => {
           setUnlockModalPlace(null);
           setUnlockModalReason(null);
+        }}
+      />
+
+      <PaywallModal
+        visible={paywallOpen}
+        triggerReason={paywallReason}
+        onSuccessPro={handleSuccessPro}
+        onClose={() => {
+          setPaywallOpen(false);
+          setPaywallReason(null);
+          setPendingLiveAfterUpgrade(null);
         }}
       />
     </SafeAreaView>

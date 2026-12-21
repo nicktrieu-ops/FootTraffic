@@ -295,13 +295,13 @@ serve(async (req: Request) => {
     // 1. Verify user tier & enforce per-user rate limits
     const { data: profile } = await supabase
       .from("user_profiles")
-      .select("tier, pro_expires_at")
+      .select("tier, is_pro, pro_expires_at")
       .eq("user_id", userId)
       .maybeSingle();
 
     const isProActive =
-      profile?.tier === "pro" &&
-      (!profile.pro_expires_at ||
+      (profile?.is_pro === true || profile?.tier === "pro") &&
+      (!profile?.pro_expires_at ||
         new Date(profile.pro_expires_at).getTime() > Date.now());
 
     let currentMonthlyUsage = 0;

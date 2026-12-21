@@ -21,6 +21,12 @@ Server-side backend proxy enforcing FootTraffic's caching, secret-isolation, and
   - Checks `live_traffic_cache` for `venueId` updated within the last **15 minutes**. Returns cached data immediately without calling external APIs.
   - On cache miss/stale, fetches live data using server-only secrets (`BESTTIME_API_KEY_PRIVATE` and/or `GOOGLE_PLACES_API_KEY`), saves to `live_traffic_cache` (15-min TTL), increments `user_monthly_usage` atomically, and returns the result.
 
+### 3. `POST /functions/v1/revenuecat-webhook`
+- **Authorization**: `Bearer <REVENUECAT_WEBHOOK_AUTH_KEY>` (configure in RevenueCat Dashboard → Project Settings → Integrations → Webhooks).
+- **Behavior**:
+  - Syncs `user_profiles.is_pro`, `tier`, `pro_plan`, and `pro_expires_at` on `INITIAL_PURCHASE`, `RENEWAL`, `CANCELLATION`, `EXPIRATION`, and `BILLING_ISSUE`.
+  - Automatically resets the user's `150` monthly live lookup allowance (`reset_user_monthly_usage`) on `INITIAL_PURCHASE` and `RENEWAL`.
+
 ## Deployment
 
 ```bash
@@ -28,19 +34,21 @@ Server-side backend proxy enforcing FootTraffic's caching, secret-isolation, and
 npx supabase login
 npx supabase link --project-ref <YOUR_PROJECT_REF>
 
-# 2. Apply database schema & RPC migration
+# 2. Apply database schema & RPC migrations
 npx supabase db push
 
 # 3. Set server-only secrets (NEVER expose these in frontend EXPO_PUBLIC_* vars)
 npx supabase secrets set \
   GOOGLE_PLACES_API_KEY="your-server-google-places-key" \
-  REWARDED_AD_SECRET="your-random-32-byte-hmac-secret"
+  REWARDED_AD_SECRET="your-random-32-byte-hmac-secret" \
+  REVENUECAT_WEBHOOK_AUTH_KEY="your-revenuecat-webhook-bearer-secret"
 # Optional:
 # npx supabase secrets set BESTTIME_API_KEY_PRIVATE="your-besttime-private-key"
 
-# 4. Deploy both Edge Functions
+# 4. Deploy all Edge Functions
 npx supabase functions deploy search-venues --no-verify-jwt
 npx supabase functions deploy get-live-traffic --no-verify-jwt
+npx supabase functions deploy revenuecat-webhook --no-verify-jwt
 ```
 
 ## Frontend Configuration (`.env` / Vercel)
