@@ -9,6 +9,7 @@ interface PlaceListDrawerProps {
   selectedPlaceId: string | null;
   preference: CrowdPreference;
   vibeMode?: VibeMode;
+  extrovertMinCrowd?: number;
   savedPlaceIds?: Set<string>;
   onSelectPlace: (place: PlaceTraffic) => void;
 }
@@ -18,6 +19,7 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
   selectedPlaceId,
   preference,
   vibeMode = "none",
+  extrovertMinCrowd = 50,
   savedPlaceIds,
   onSelectPlace,
 }) => {
@@ -25,7 +27,7 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
     vibeMode === "introvert"
       ? "Introvert picks · Quiet & top-rated"
       : vibeMode === "extrovert"
-        ? "Extrovert picks · Over 65% busy"
+        ? `Extrovert picks · ${extrovertMinCrowd}%+ busy`
         : preference === "quiet"
           ? "Quietest spots nearby"
           : preference === "lively"

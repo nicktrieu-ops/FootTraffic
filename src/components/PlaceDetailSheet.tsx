@@ -7,6 +7,7 @@ import { PlaceTraffic } from "../types/place";
 interface PlaceDetailSheetProps {
   place: PlaceTraffic;
   isSaved?: boolean;
+  extrovertMinCrowd?: number;
   onPressSave?: (place: PlaceTraffic) => void;
   onClose: () => void;
 }
@@ -14,6 +15,7 @@ interface PlaceDetailSheetProps {
 export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   place,
   isSaved = false,
+  extrovertMinCrowd = 50,
   onPressSave,
   onClose,
 }) => {
@@ -22,7 +24,7 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   const currentHour = new Date().getHours();
   const isIntrovertGem =
     place.crowdLevel <= 45 && (place.rating ?? 0) >= 4.4;
-  const isExtrovertHotspot = place.crowdLevel > 65;
+  const isExtrovertHotspot = place.crowdLevel >= extrovertMinCrowd;
 
   // Today's hours from Google Maps regularOpeningHours.weekdayDescriptions (0=Sun -> index 6)
   const dayIdx = (new Date().getDay() + 6) % 7;

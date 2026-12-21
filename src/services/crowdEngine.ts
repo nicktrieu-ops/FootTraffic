@@ -354,7 +354,8 @@ export function sortAndFilterPlaces(
   places: PlaceTraffic[],
   preference: CrowdPreference,
   maxCrowdFilter: number | null,
-  vibeMode: VibeMode = "none"
+  vibeMode: VibeMode = "none",
+  extrovertMinCrowd = 50
 ): PlaceTraffic[] {
   let filtered = places.map((p) => ({
     ...p,
@@ -380,8 +381,8 @@ export function sortAndFilterPlaces(
   }
 
   if (vibeMode === "extrovert") {
-    // Extroverts mode: find anything over 65% busy, ranked by social buzz & rating
-    filtered = filtered.filter((p) => p.crowdLevel > 65);
+    // Extroverts mode: find anything at or above the user's chosen crowd percentage
+    filtered = filtered.filter((p) => p.crowdLevel >= extrovertMinCrowd);
     filtered.sort(
       (a, b) => (b.extrovertScore ?? 0) - (a.extrovertScore ?? 0)
     );

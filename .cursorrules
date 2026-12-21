@@ -1,0 +1,7 @@
+# FootTraffic Architectural Rules
+
+1. NEVER expose Google Maps, Places, or third-party foot-traffic API keys in frontend/client code. All paid API calls must go through server-side edge functions/endpoints.
+2. NEVER trigger a paid Places or foot-traffic API call on map pan, map zoom, or initial screen load. Paid lookups may only fire on explicit user button taps.
+3. For free-tier users, default to cached venue data (OpenStreetMap / local DB) and provide a free Google Maps deep link ("https://www.google.com/maps/search/?api=1&query={encodedNameAndAddress}") for live Google Maps viewing.
+4. Enforce server-side caching (15-minute TTL for live busyness, 7-day TTL for static venue names/addresses/coordinates) keyed by venue ID or rounded geohash.
+5. Enforce per-user rate limits on the backend: Free users get 0 direct paid API calls unless they watch a Rewarded Ad token; Pro users have a soft fair-use cap of 150 live lookups per 30-day billing cycle.

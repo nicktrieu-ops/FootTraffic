@@ -83,6 +83,7 @@ function FootTrafficScreen() {
   const [category, setCategory] = useState<PlaceCategory>("all");
   const [preference, setPreference] = useState<CrowdPreference>("quiet");
   const [vibeMode, setVibeMode] = useState<VibeMode>("none");
+  const [extrovertMinCrowd, setExtrovertMinCrowd] = useState<number>(50);
   const [maxCrowdFilter, setMaxCrowdFilter] = useState<number | null>(null);
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [rawPlaces, setRawPlaces] = useState<PlaceTraffic[]>([]);
@@ -259,8 +260,15 @@ function FootTrafficScreen() {
   }, [apiKey, category]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const displayedPlaces = useMemo(
-    () => sortAndFilterPlaces(rawPlaces, preference, maxCrowdFilter, vibeMode),
-    [rawPlaces, preference, maxCrowdFilter, vibeMode]
+    () =>
+      sortAndFilterPlaces(
+        rawPlaces,
+        preference,
+        maxCrowdFilter,
+        vibeMode,
+        extrovertMinCrowd
+      ),
+    [rawPlaces, preference, maxCrowdFilter, vibeMode, extrovertMinCrowd]
   );
 
   const selectedPlace = useMemo(() => {
@@ -587,6 +595,8 @@ function FootTrafficScreen() {
                     onChangePreference={setPreference}
                     vibeMode={vibeMode}
                     onChangeVibeMode={setVibeMode}
+                    extrovertMinCrowd={extrovertMinCrowd}
+                    onChangeExtrovertMinCrowd={setExtrovertMinCrowd}
                     wrap
                   />
                 </View>
@@ -596,6 +606,7 @@ function FootTrafficScreen() {
                   selectedPlaceId={selectedPlaceId}
                   preference={preference}
                   vibeMode={vibeMode}
+                  extrovertMinCrowd={extrovertMinCrowd}
                   savedPlaceIds={savedPlaceIds}
                   onSelectPlace={handleSelectPlace}
                 />
@@ -653,6 +664,7 @@ function FootTrafficScreen() {
                 selectedPlaceId={selectedPlaceId}
                 preference={preference}
                 vibeMode={vibeMode}
+                extrovertMinCrowd={extrovertMinCrowd}
                 savedPlaceIds={savedPlaceIds}
                 onSelectPlace={handleSelectPlace}
               />
@@ -760,6 +772,8 @@ function FootTrafficScreen() {
                   onChangePreference={setPreference}
                   vibeMode={vibeMode}
                   onChangeVibeMode={setVibeMode}
+                  extrovertMinCrowd={extrovertMinCrowd}
+                  onChangeExtrovertMinCrowd={setExtrovertMinCrowd}
                 />
               )}
               {showSearchAreaBtn && mobileViewMode === "map" && (
@@ -894,6 +908,7 @@ function FootTrafficScreen() {
               <PlaceDetailSheet
                 place={selectedPlace}
                 isSaved={savedPlaceIds.has(selectedPlace.id)}
+                extrovertMinCrowd={extrovertMinCrowd}
                 onPressSave={(p) => setSaveModalPlace(p)}
                 onClose={() => {
                   setSelectedPlaceId(null);
