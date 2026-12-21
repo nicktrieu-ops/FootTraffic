@@ -261,6 +261,22 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, googleMapsApiKey]);
 
+  // Repaint tiles immediately whenever the map container resizes (e.g. side panel collapse/expand)
+  useEffect(() => {
+    if (!ready || !containerRef.current || typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(() => {
+      if (mode === "leaflet" && leafletMapRef.current) {
+        leafletMapRef.current.invalidateSize();
+      } else if (mode === "google" && gmapRef.current && window.google?.maps) {
+        window.google.maps.event.trigger(gmapRef.current, "resize");
+      }
+    });
+    observer.observe(containerRef.current);
+    return () => observer.disconnect();
+  }, [ready, mode]);
+
   // Re-center map when center prop changes significantly
   useEffect(() => {
     if (!ready) return;
