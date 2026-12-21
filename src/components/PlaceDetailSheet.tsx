@@ -6,11 +6,15 @@ import { PlaceTraffic } from "../types/place";
 
 interface PlaceDetailSheetProps {
   place: PlaceTraffic;
+  isSaved?: boolean;
+  onPressSave?: (place: PlaceTraffic) => void;
   onClose: () => void;
 }
 
 export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   place,
+  isSaved = false,
+  onPressSave,
   onClose,
 }) => {
   const color = getCrowdColor(place.crowdTier);
@@ -248,6 +252,31 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
               Directions
             </Text>
           </Pressable>
+
+          {onPressSave && (
+            <Pressable
+              onPress={() => onPressSave(place)}
+              className={`px-3.5 py-2.5 rounded-full border flex-row items-center justify-center ${
+                isSaved
+                  ? "bg-[#c2e7ff] border-[#7fcfff]"
+                  : "bg-white border-slate-200 active:bg-slate-50"
+              }`}
+              accessibilityLabel={isSaved ? "Saved in list" : "Save place to list"}
+            >
+              <Feather
+                name="bookmark"
+                size={14}
+                color={isSaved ? "#004a77" : "#1a73e8"}
+              />
+              <Text
+                className={`font-medium text-xs ml-1.5 ${
+                  isSaved ? "text-[#004a77]" : "text-[#1a73e8]"
+                }`}
+              >
+                {isSaved ? "Saved" : "Save"}
+              </Text>
+            </Pressable>
+          )}
 
           {place.websiteUri && (
             <Pressable

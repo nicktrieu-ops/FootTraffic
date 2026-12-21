@@ -10,7 +10,9 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
   selectedPlaceId,
   showHeatmap,
   searchPin,
+  savedMarkers = [],
   onSelectPlace,
+  onSelectSavedMarker,
   onRegionChange,
   onMapClick,
 }) => {
@@ -94,6 +96,18 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
             </React.Fragment>
           );
         })}
+        {savedMarkers.map((sm) => (
+          <Marker
+            key={`saved-${sm.listId}-${sm.place.id}`}
+            coordinate={{ latitude: sm.place.lat, longitude: sm.place.lng }}
+            onPress={() => onSelectSavedMarker?.(sm)}
+            tracksViewChanges={false}
+          >
+            <View style={[styles.pill, { backgroundColor: sm.color }]}>
+              <Text style={styles.pillText}>★</Text>
+            </View>
+          </Marker>
+        ))}
       </MapView>
     </View>
   );

@@ -9,6 +9,7 @@ interface PlaceListDrawerProps {
   selectedPlaceId: string | null;
   preference: CrowdPreference;
   vibeMode?: VibeMode;
+  savedPlaceIds?: Set<string>;
   onSelectPlace: (place: PlaceTraffic) => void;
 }
 
@@ -17,6 +18,7 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
   selectedPlaceId,
   preference,
   vibeMode = "none",
+  savedPlaceIds,
   onSelectPlace,
 }) => {
   const heading =
@@ -92,6 +94,9 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
                       >
                         {item.name}
                       </Text>
+                      {savedPlaceIds?.has(item.id) && (
+                        <Feather name="bookmark" size={12} color="#00796b" />
+                      )}
                       {vibeMode === "introvert" &&
                         item.introvertScore !== undefined && (
                           <View className="px-1.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">

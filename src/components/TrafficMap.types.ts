@@ -1,4 +1,5 @@
 import { Coordinates, PlaceTraffic } from "../types/place";
+import { SavedMapMarker } from "../types/savedList";
 
 export interface TrafficMapProps {
   center: Coordinates;
@@ -7,7 +8,9 @@ export interface TrafficMapProps {
   showHeatmap: boolean;
   googleMapsApiKey?: string;
   searchPin?: Coordinates | null;
+  savedMarkers?: SavedMapMarker[];
   onSelectPlace: (place: PlaceTraffic) => void;
+  onSelectSavedMarker?: (marker: SavedMapMarker) => void;
   onRegionChange?: (coords: Coordinates) => void;
   onMapClick?: (coords: Coordinates) => void;
 }

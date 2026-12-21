@@ -14,6 +14,8 @@ import { ApiKeyModal } from "./src/components/ApiKeyModal";
 import { CrowdPreferenceBar } from "./src/components/CrowdPreferenceBar";
 import { PlaceDetailSheet } from "./src/components/PlaceDetailSheet";
 import { PlaceListDrawer } from "./src/components/PlaceListDrawer";
+import { SavedListsPanel } from "./src/components/SavedListsPanel";
+import { SaveToListModal } from "./src/components/SaveToListModal";
 import {
   CategoryChipsRow,
   SearchBarPill,
@@ -22,6 +24,7 @@ import {
 import { TrafficMap } from "./src/components/TrafficMap";
 import {
   calculateDistanceKm,
+  estimateCrowdForPlace,
   sortAndFilterPlaces,
 } from "./src/services/crowdEngine";
 import {
@@ -33,12 +36,26 @@ import {
   getDemoPlacesTraffic,
 } from "./src/services/googlePlaces";
 import {
+  createSavedList,
+  getAllSavedMarkers,
+  getSavedPlaceIds,
+  loadSavedLists,
+  persistSavedLists,
+  toSavedPlaceItem,
+} from "./src/services/savedListsStorage";
+import {
   Coordinates,
   CrowdPreference,
   PlaceCategory,
   PlaceTraffic,
   VibeMode,
 } from "./src/types/place";
+import {
+  MarkerIconType,
+  SavedList,
+  SavedMapMarker,
+  SavedPlaceItem,
+} from "./src/types/savedList";
 
 const ENV_API_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
 const STORAGE_KEY = "foottraffic_google_maps_api_key";
@@ -70,13 +87,25 @@ function FootTrafficScreen() {
   const [showHeatmap, setShowHeatmap] = useState<boolean>(true);
   const [rawPlaces, setRawPlaces] = useState<PlaceTraffic[]>([]);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
-  const [mobileViewMode, setMobileViewMode] = useState<"map" | "list">("map");
+  const [selectedSavedOverride, setSelectedSavedOverride] =
+    useState<PlaceTraffic | null>(null);
+  const [mobileViewMode, setMobileViewMode] = useState<
+    "map" | "list" | "saved"
+  >("map");
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [showSearchAreaBtn, setShowSearchAreaBtn] = useState<boolean>(false);
   const [searchPin, setSearchPin] = useState<Coordinates | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [sidebarTab, setSidebarTab] = useState<"explore" | "saved">("explore");
+  const [savedLists, setSavedLists] = useState<SavedList[]>(loadSavedLists);
+  const [activeSavedListId, setActiveSavedListId] = useState<string | null>(
+    null
+  );
+  const [saveModalPlace, setSaveModalPlace] = useState<PlaceTraffic | null>(
+    null
+  );
   const pendingRegionRef = useRef<Coordinates>(DEFAULT_CENTER);
 
   const loadPlaces = useCallback(
@@ -234,9 +263,140 @@ function FootTrafficScreen() {
     [rawPlaces, preference, maxCrowdFilter, vibeMode]
   );
 
-  const selectedPlace = useMemo(
-    () => displayedPlaces.find((p) => p.id === selectedPlaceId) ?? null,
-    [displayedPlaces, selectedPlaceId]
+  const selectedPlace = useMemo(() => {
+    const fromDisplayed = displayedPlaces.find((p) => p.id === selectedPlaceId);
+    if (fromDisplayed) return fromDisplayed;
+    if (selectedSavedOverride && selectedSavedOverride.id === selectedPlaceId) {
+      return selectedSavedOverride;
+    }
+    return null;
+  }, [displayedPlaces, selectedPlaceId, selectedSavedOverride]);
+
+  const savedMarkers = useMemo(
+    () => getAllSavedMarkers(savedLists),
+    [savedLists]
+  );
+
+  const savedPlaceIds = useMemo(
+    () => getSavedPlaceIds(savedLists),
+    [savedLists]
+  );
+
+  const updateSavedLists = useCallback((updater: (prev: SavedList[]) => SavedList[]) => {
+    setSavedLists((prev) => {
+      const next = updater(prev);
+      persistSavedLists(next);
+      return next;
+    });
+  }, []);
+
+  const handleCreateList = useCallback(
+    (name: string, icon: MarkerIconType, color: string) => {
+      const created = createSavedList(name, icon, color);
+      updateSavedLists((prev) => [...prev, created]);
+    },
+    [updateSavedLists]
+  );
+
+  const handleDeleteList = useCallback(
+    (listId: string) => {
+      updateSavedLists((prev) => prev.filter((l) => l.id !== listId));
+      if (activeSavedListId === listId) setActiveSavedListId(null);
+    },
+    [updateSavedLists, activeSavedListId]
+  );
+
+  const handleTogglePlaceInList = useCallback(
+    (listId: string, place: PlaceTraffic) => {
+      updateSavedLists((prev) =>
+        prev.map((l) => {
+          if (l.id !== listId) return l;
+          const exists = l.places.some((p) => p.id === place.id);
+          return {
+            ...l,
+            places: exists
+              ? l.places.filter((p) => p.id !== place.id)
+              : [toSavedPlaceItem(place), ...l.places],
+          };
+        })
+      );
+    },
+    [updateSavedLists]
+  );
+
+  const handleCreateListAndSave = useCallback(
+    (
+      name: string,
+      icon: MarkerIconType,
+      color: string,
+      place: PlaceTraffic
+    ) => {
+      const created = createSavedList(name, icon, color);
+      created.places = [toSavedPlaceItem(place)];
+      updateSavedLists((prev) => [...prev, created]);
+    },
+    [updateSavedLists]
+  );
+
+  const handleRemovePlaceFromList = useCallback(
+    (listId: string, placeId: string) => {
+      updateSavedLists((prev) =>
+        prev.map((l) =>
+          l.id === listId
+            ? { ...l, places: l.places.filter((p) => p.id !== placeId) }
+            : l
+        )
+      );
+    },
+    [updateSavedLists]
+  );
+
+  const handleSelectSavedItem = useCallback(
+    (item: SavedPlaceItem) => {
+      const existing = displayedPlaces.find((p) => p.id === item.id);
+      if (existing) {
+        setSelectedSavedOverride(null);
+        setSelectedPlaceId(existing.id);
+      } else {
+        const crowd = estimateCrowdForPlace({
+          id: item.id,
+          category: item.category,
+          rating: item.rating,
+          userRatingCount: item.userRatingCount,
+          isOpenNow: true,
+        });
+        const rebuilt: PlaceTraffic = {
+          id: item.id,
+          name: item.name,
+          category: item.category,
+          address: item.address,
+          lat: item.lat,
+          lng: item.lng,
+          rating: item.rating,
+          userRatingCount: item.userRatingCount,
+          isOpenNow: true,
+          distanceKm: calculateDistanceKm(center, {
+            lat: item.lat,
+            lng: item.lng,
+          }),
+          source: "demo",
+          googleMapsUri: item.googleMapsUri,
+          ...crowd,
+        };
+        setSelectedSavedOverride(rebuilt);
+        setSelectedPlaceId(rebuilt.id);
+      }
+      setCenter({ lat: item.lat, lng: item.lng });
+      if (!isWide) setMobileViewMode("map");
+    },
+    [displayedPlaces, center, isWide]
+  );
+
+  const handleSelectSavedMarker = useCallback(
+    (marker: SavedMapMarker) => {
+      handleSelectSavedItem(marker.place);
+    },
+    [handleSelectSavedItem]
   );
 
   const handleLocateMe = async () => {
@@ -256,6 +416,7 @@ function FootTrafficScreen() {
   };
 
   const handleSelectPlace = (place: PlaceTraffic) => {
+    setSelectedSavedOverride(null);
     setSelectedPlaceId(place.id);
     setCenter({ lat: place.lat, lng: place.lng });
     if (!isWide) {
@@ -287,6 +448,7 @@ function FootTrafficScreen() {
       setSearchPin(coords);
       setCenter(coords);
       setSelectedPlaceId(null);
+      setSelectedSavedOverride(null);
       setAreaLabel("selected area");
       loadPlaces({
         targetCenter: coords,
@@ -303,6 +465,83 @@ function FootTrafficScreen() {
       <StatusBar barStyle="dark-content" />
 
       <View className="flex-1 flex-row">
+        {/* Google Maps Style Slim Navigation Rail (Desktop/Tablet) */}
+        {isWide && (
+          <View className="w-[68px] bg-[#f8fafd] border-r border-slate-200/80 items-center pt-4 gap-4 z-30">
+            <Pressable
+              onPress={() => {
+                setSidebarTab("explore");
+                setSidebarOpen(true);
+              }}
+              className="items-center w-full"
+              accessibilityLabel="Explore places"
+            >
+              <View
+                className={`w-12 h-8 rounded-full items-center justify-center ${
+                  sidebarTab === "explore" && sidebarOpen
+                    ? "bg-[#c2e7ff]"
+                    : "bg-transparent"
+                }`}
+              >
+                <Feather
+                  name="compass"
+                  size={18}
+                  color={
+                    sidebarTab === "explore" && sidebarOpen
+                      ? "#004a77"
+                      : "#5f6368"
+                  }
+                />
+              </View>
+              <Text
+                className={`text-[11px] mt-1 ${
+                  sidebarTab === "explore" && sidebarOpen
+                    ? "font-semibold text-[#004a77]"
+                    : "font-medium text-[#5f6368]"
+                }`}
+              >
+                Explore
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setSidebarTab("saved");
+                setSidebarOpen(true);
+              }}
+              className="items-center w-full"
+              accessibilityLabel="Saved lists"
+            >
+              <View
+                className={`w-12 h-8 rounded-full items-center justify-center ${
+                  sidebarTab === "saved" && sidebarOpen
+                    ? "bg-[#c2e7ff]"
+                    : "bg-transparent"
+                }`}
+              >
+                <Feather
+                  name="bookmark"
+                  size={18}
+                  color={
+                    sidebarTab === "saved" && sidebarOpen
+                      ? "#004a77"
+                      : "#5f6368"
+                  }
+                />
+              </View>
+              <Text
+                className={`text-[11px] mt-1 ${
+                  sidebarTab === "saved" && sidebarOpen
+                    ? "font-semibold text-[#004a77]"
+                    : "font-medium text-[#5f6368]"
+                }`}
+              >
+                Saved
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
         {/* Google Maps Style Collapsible Left Panel (Desktop/Tablet) */}
         {isWide && sidebarOpen && (
           <View
@@ -320,6 +559,7 @@ function FootTrafficScreen() {
                 onChangeSearch={setSearchQuery}
                 onSubmitSearch={() => {
                   setSearchPin(null);
+                  setSidebarTab("explore");
                   loadPlaces({ isNewSearch: true });
                 }}
                 onLocateMe={handleLocateMe}
@@ -329,23 +569,38 @@ function FootTrafficScreen() {
               />
             </View>
 
-            <View className="px-3.5 pb-3 border-b border-slate-100">
-              <CrowdPreferenceBar
-                preference={preference}
-                onChangePreference={setPreference}
-                vibeMode={vibeMode}
-                onChangeVibeMode={setVibeMode}
-                wrap
+            {sidebarTab === "saved" ? (
+              <SavedListsPanel
+                lists={savedLists}
+                activeListId={activeSavedListId}
+                onSelectList={setActiveSavedListId}
+                onCreateList={handleCreateList}
+                onDeleteList={handleDeleteList}
+                onSelectSavedPlace={handleSelectSavedItem}
+                onRemovePlaceFromList={handleRemovePlaceFromList}
               />
-            </View>
+            ) : (
+              <>
+                <View className="px-3.5 pb-3 border-b border-slate-100">
+                  <CrowdPreferenceBar
+                    preference={preference}
+                    onChangePreference={setPreference}
+                    vibeMode={vibeMode}
+                    onChangeVibeMode={setVibeMode}
+                    wrap
+                  />
+                </View>
 
-            <PlaceListDrawer
-              places={displayedPlaces}
-              selectedPlaceId={selectedPlaceId}
-              preference={preference}
-              vibeMode={vibeMode}
-              onSelectPlace={handleSelectPlace}
-            />
+                <PlaceListDrawer
+                  places={displayedPlaces}
+                  selectedPlaceId={selectedPlaceId}
+                  preference={preference}
+                  vibeMode={vibeMode}
+                  savedPlaceIds={savedPlaceIds}
+                  onSelectPlace={handleSelectPlace}
+                />
+              </>
+            )}
           </View>
         )}
 
@@ -359,7 +614,9 @@ function FootTrafficScreen() {
               showHeatmap={showHeatmap}
               googleMapsApiKey={apiKey}
               searchPin={searchPin}
+              savedMarkers={savedMarkers}
               onSelectPlace={handleSelectPlace}
+              onSelectSavedMarker={handleSelectSavedMarker}
               onRegionChange={handleRegionChange}
               onMapClick={handleMapClick}
             />
@@ -396,7 +653,22 @@ function FootTrafficScreen() {
                 selectedPlaceId={selectedPlaceId}
                 preference={preference}
                 vibeMode={vibeMode}
+                savedPlaceIds={savedPlaceIds}
                 onSelectPlace={handleSelectPlace}
+              />
+            </View>
+          )}
+
+          {!isWide && mobileViewMode === "saved" && (
+            <View className="flex-1 pt-20">
+              <SavedListsPanel
+                lists={savedLists}
+                activeListId={activeSavedListId}
+                onSelectList={setActiveSavedListId}
+                onCreateList={handleCreateList}
+                onDeleteList={handleDeleteList}
+                onSelectSavedPlace={handleSelectSavedItem}
+                onRemovePlaceFromList={handleRemovePlaceFromList}
               />
             </View>
           )}
@@ -418,6 +690,7 @@ function FootTrafficScreen() {
                       onChangeSearch={setSearchQuery}
                       onSubmitSearch={() => {
                         setSearchPin(null);
+                        setSidebarTab("explore");
                         setSidebarOpen(true);
                         loadPlaces({ isNewSearch: true });
                       }}
@@ -466,7 +739,10 @@ function FootTrafficScreen() {
               <SearchHeader
                 searchQuery={searchQuery}
                 onChangeSearch={setSearchQuery}
-                onSubmitSearch={() => loadPlaces({ isNewSearch: true })}
+                onSubmitSearch={() => {
+                  setMobileViewMode("map");
+                  loadPlaces({ isNewSearch: true });
+                }}
                 selectedCategory={category}
                 onSelectCategory={(cat) => {
                   setCategory(cat);
@@ -476,14 +752,17 @@ function FootTrafficScreen() {
                 isLiveGoogle={apiKey.trim().length > 0 && !apiError}
                 onOpenSettings={() => setSettingsOpen(true)}
                 isLoading={isLoading}
+                showCategories={mobileViewMode !== "saved"}
               />
-              <CrowdPreferenceBar
-                preference={preference}
-                onChangePreference={setPreference}
-                vibeMode={vibeMode}
-                onChangeVibeMode={setVibeMode}
-              />
-              {showSearchAreaBtn && (
+              {mobileViewMode !== "saved" && (
+                <CrowdPreferenceBar
+                  preference={preference}
+                  onChangePreference={setPreference}
+                  vibeMode={vibeMode}
+                  onChangeVibeMode={setVibeMode}
+                />
+              )}
+              {showSearchAreaBtn && mobileViewMode === "map" && (
                 <Pressable
                   onPress={handleSearchThisArea}
                   className="self-center bg-white px-4 py-2 rounded-full flex-row items-center shadow-md"
@@ -558,25 +837,49 @@ function FootTrafficScreen() {
             </View>
           )}
 
-          {/* Mobile Map / List Toggle Pill */}
+          {/* Mobile Map / List / Saved Pills */}
           {!isWide && !selectedPlace && (
-            <Pressable
-              onPress={() =>
-                setMobileViewMode((m) => (m === "map" ? "list" : "map"))
-              }
-              className="absolute bottom-5 right-4 z-30 bg-[#1a73e8] px-4 py-2.5 rounded-full shadow-lg flex-row items-center"
-            >
-              <Feather
-                name={mobileViewMode === "map" ? "list" : "map"}
-                size={15}
-                color="#ffffff"
-              />
-              <Text className="text-white text-xs font-medium ml-1.5">
-                {mobileViewMode === "map"
-                  ? `List (${displayedPlaces.length})`
-                  : "Map"}
-              </Text>
-            </Pressable>
+            <View className="absolute bottom-5 right-4 z-30 flex-row gap-2">
+              <Pressable
+                onPress={() =>
+                  setMobileViewMode((m) => (m === "saved" ? "map" : "saved"))
+                }
+                className={`px-3.5 py-2.5 rounded-full shadow-lg flex-row items-center ${
+                  mobileViewMode === "saved" ? "bg-[#00796b]" : "bg-white border border-slate-200"
+                }`}
+              >
+                <Feather
+                  name="bookmark"
+                  size={14}
+                  color={mobileViewMode === "saved" ? "#ffffff" : "#00796b"}
+                />
+                <Text
+                  className={`text-xs font-medium ml-1.5 ${
+                    mobileViewMode === "saved" ? "text-white" : "text-[#00796b]"
+                  }`}
+                >
+                  Saved
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() =>
+                  setMobileViewMode((m) => (m === "map" ? "list" : "map"))
+                }
+                className="bg-[#1a73e8] px-4 py-2.5 rounded-full shadow-lg flex-row items-center"
+              >
+                <Feather
+                  name={mobileViewMode === "map" ? "list" : "map"}
+                  size={15}
+                  color="#ffffff"
+                />
+                <Text className="text-white text-xs font-medium ml-1.5">
+                  {mobileViewMode === "map"
+                    ? `List (${displayedPlaces.length})`
+                    : "Map"}
+                </Text>
+              </Pressable>
+            </View>
           )}
 
           {/* Selected Place Detail Card */}
@@ -590,12 +893,26 @@ function FootTrafficScreen() {
             >
               <PlaceDetailSheet
                 place={selectedPlace}
-                onClose={() => setSelectedPlaceId(null)}
+                isSaved={savedPlaceIds.has(selectedPlace.id)}
+                onPressSave={(p) => setSaveModalPlace(p)}
+                onClose={() => {
+                  setSelectedPlaceId(null);
+                  setSelectedSavedOverride(null);
+                }}
               />
             </View>
           )}
         </View>
       </View>
+
+      <SaveToListModal
+        visible={saveModalPlace !== null}
+        place={saveModalPlace}
+        lists={savedLists}
+        onTogglePlaceInList={handleTogglePlaceInList}
+        onCreateListAndSave={handleCreateListAndSave}
+        onClose={() => setSaveModalPlace(null)}
+      />
 
       <ApiKeyModal
         visible={settingsOpen}

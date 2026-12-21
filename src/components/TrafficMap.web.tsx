@@ -102,6 +102,15 @@ function ensureLeafletLoaded(): Promise<void> {
   return leafletPromise;
 }
 
+const SAVED_SYMBOL: Record<string, string> = {
+  bookmark: "🔖",
+  heart: "♥",
+  star: "★",
+  flag: "⚑",
+  coffee: "☕",
+  "map-pin": "📍",
+};
+
 export const TrafficMap: React.FC<TrafficMapProps> = ({
   center,
   places,
@@ -109,7 +118,9 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
   showHeatmap,
   googleMapsApiKey,
   searchPin,
+  savedMarkers = [],
   onSelectPlace,
+  onSelectSavedMarker,
   onRegionChange,
   onMapClick,
 }) => {
@@ -393,6 +404,34 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         marker.addListener("click", () => onSelectPlace(place));
         gmapMarkersRef.current.push(marker);
       });
+
+      // Render saved place markers with their custom list icon & color
+      savedMarkers.forEach((sm) => {
+        const sym = SAVED_SYMBOL[sm.icon] ?? "★";
+        const isSelected = sm.place.id === selectedPlaceId;
+        const marker = new google.maps.Marker({
+          position: { lat: sm.place.lat, lng: sm.place.lng },
+          map,
+          title: `${sm.place.name} · ${sm.listName}`,
+          label: {
+            text: sym,
+            color: "#ffffff",
+            fontSize: "12px",
+            fontWeight: "700",
+          },
+          icon: {
+            path: google.maps.SymbolPath.CIRCLE,
+            scale: isSelected ? 17 : 13,
+            fillColor: sm.color,
+            fillOpacity: 1,
+            strokeColor: "#ffffff",
+            strokeWeight: 2.5,
+          },
+          zIndex: isSelected ? 1200 : 1100,
+        });
+        marker.addListener("click", () => onSelectSavedMarker?.(sm));
+        gmapMarkersRef.current.push(marker);
+      });
       return;
     }
 
@@ -422,7 +461,10 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         }).addTo(group);
       }
 
+      const savedIds = new Set(savedMarkers.map((m) => m.place.id));
+
       places.forEach((place) => {
+        if (savedIds.has(place.id)) return; // Saved places render with their custom saved marker below
         const color = getCrowdColor(place.crowdTier);
         const isSelected = place.id === selectedPlaceId;
 
@@ -465,8 +507,52 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
         });
         marker.addTo(group);
       });
+
+      // Render saved place markers with their custom list icon & color
+      savedMarkers.forEach((sm) => {
+        const sym = SAVED_SYMBOL[sm.icon] ?? "★";
+        const isSelected = sm.place.id === selectedPlaceId;
+        const shortName =
+          sm.place.name.length > 22
+            ? `${sm.place.name.slice(0, 21)}…`
+            : sm.place.name;
+
+        const icon = L.divIcon({
+          className: "ft-marker-wrapper",
+          html: `<div class="ft-pin-wrap ${isSelected ? "ft-pin-selected" : ""}">
+            <div class="ft-pin-dot" style="background-color:${sm.color};font-size:13px">${sym}</div>
+            <span class="ft-pin-label" style="color:${sm.color}">${shortName}</span>
+          </div>`,
+          iconSize: [165, 34],
+          iconAnchor: [14, 17],
+        });
+
+        const marker = L.marker([sm.place.lat, sm.place.lng], {
+          icon,
+          zIndexOffset: isSelected ? 1200 : 1100,
+        });
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        marker.on("click", (e: any) => {
+          if (e?.originalEvent) {
+            L.DomEvent.stopPropagation(e.originalEvent);
+          }
+          onSelectSavedMarker?.(sm);
+        });
+        marker.addTo(group);
+      });
     }
-  }, [places, selectedPlaceId, showHeatmap, searchPin, ready, mode, onSelectPlace]);
+  }, [
+    places,
+    selectedPlaceId,
+    showHeatmap,
+    searchPin,
+    savedMarkers,
+    ready,
+    mode,
+    onSelectPlace,
+    onSelectSavedMarker,
+  ]);
 
   if (loadError) {
     return (
