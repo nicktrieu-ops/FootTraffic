@@ -18,8 +18,7 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   const currentHour = new Date().getHours();
   const isIntrovertGem =
     place.crowdLevel <= 45 && (place.rating ?? 0) >= 4.4;
-  const isExtrovertHotspot =
-    place.crowdLevel >= 55 && (place.rating ?? 0) >= 4.3;
+  const isExtrovertHotspot = place.crowdLevel > 65;
 
   // Today's hours from Google Maps regularOpeningHours.weekdayDescriptions (0=Sun -> index 6)
   const dayIdx = (new Date().getDay() + 6) % 7;

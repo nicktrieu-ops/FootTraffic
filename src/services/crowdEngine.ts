@@ -380,16 +380,8 @@ export function sortAndFilterPlaces(
   }
 
   if (vibeMode === "extrovert") {
-    // Extroverts mode: lively, buzzing, social hotspots that are highly rated on Google Maps
-    const hasRatings = filtered.some((p) => p.rating !== undefined);
-    const strict = filtered.filter(
-      (p) => p.crowdLevel >= 55 && (!hasRatings || (p.rating ?? 0) >= 4.3)
-    );
-    filtered =
-      strict.length > 0
-        ? strict
-        : filtered.filter((p) => !hasRatings || (p.rating ?? 0) >= 4.1);
-
+    // Extroverts mode: find anything over 65% busy, ranked by social buzz & rating
+    filtered = filtered.filter((p) => p.crowdLevel > 65);
     filtered.sort(
       (a, b) => (b.extrovertScore ?? 0) - (a.extrovertScore ?? 0)
     );

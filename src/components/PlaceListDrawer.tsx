@@ -23,7 +23,7 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
     vibeMode === "introvert"
       ? "Introvert picks · Quiet & top-rated"
       : vibeMode === "extrovert"
-        ? "Extrovert picks · Lively & top-rated"
+        ? "Extrovert picks · Over 65% busy"
         : preference === "quiet"
           ? "Quietest spots nearby"
           : preference === "lively"
