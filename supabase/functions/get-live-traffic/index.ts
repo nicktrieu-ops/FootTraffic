@@ -292,6 +292,24 @@ serve(async (req: Request) => {
     const freeDeepLink = buildFreeGoogleMapsDeepLink(venueName, address);
     const billingCycle = currentBillingCycle();
 
+    // 0. Reject flagged / abusive accounts with HTTP 429
+    const { data: crmCheck } = await supabase
+      .from("users_crm")
+      .select("is_flagged")
+      .eq("external_user_id", userId)
+      .maybeSingle();
+
+    if (crmCheck?.is_flagged) {
+      return jsonResponse(
+        {
+          error: "ACCOUNT_THROTTLED",
+          message: "Account temporarily throttled due to unusual API usage.",
+          googleMapsDeepLink: freeDeepLink,
+        },
+        429
+      );
+    }
+
     // 1. Verify user tier & enforce per-user rate limits
     const { data: profile } = await supabase
       .from("user_profiles")
@@ -364,6 +382,14 @@ serve(async (req: Request) => {
       .maybeSingle();
 
     if (cachedTraffic) {
+      // Log $0 cache hit to api_usage_logs & update users_crm.last_active_at
+      await supabase.rpc("record_api_usage_cost", {
+        p_external_user_id: userId,
+        p_venue_id: venueId,
+        p_cache_hit: true,
+        p_cost_usd: 0,
+      });
+
       return jsonResponse({
         cached: true,
         updatedAt: cachedTraffic.updated_at,
@@ -426,11 +452,19 @@ serve(async (req: Request) => {
       expires_at: expiresAt,
     });
 
-    // 5. Increment user's monthly usage counter atomically
-    const { data: newCount } = await supabase.rpc("increment_user_live_lookup", {
-      p_user_id: userId,
-      p_billing_cycle: billingCycle,
-    });
+    // 5. Increment user's monthly usage counter & log $0.009 live API cost to api_usage_logs + users_crm
+    const [{ data: newCount }] = await Promise.all([
+      supabase.rpc("increment_user_live_lookup", {
+        p_user_id: userId,
+        p_billing_cycle: billingCycle,
+      }),
+      supabase.rpc("record_api_usage_cost", {
+        p_external_user_id: userId,
+        p_venue_id: venueId,
+        p_cache_hit: false,
+        p_cost_usd: 0.009,
+      }),
+    ]);
 
     const updatedUsageCount =
       typeof newCount === "number" ? newCount : currentMonthlyUsage + 1;

@@ -11,6 +11,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { Feather } from "@expo/vector-icons";
 import { AdBanner } from "./src/components/AdBanner";
+import { AdminDashboard } from "./src/components/AdminDashboard";
 import { CrowdPreferenceBar } from "./src/components/CrowdPreferenceBar";
 import { LiveTrafficUnlockModal } from "./src/components/LiveTrafficUnlockModal";
 import { PaywallModal } from "./src/components/PaywallModal";
@@ -24,6 +25,7 @@ import {
   SearchHeader,
 } from "./src/components/SearchHeader";
 import { TrafficMap } from "./src/components/TrafficMap";
+import { setAnalyticsCity, trackEvent } from "./src/services/analytics";
 import {
   getLiveTrafficViaProxy,
   isBackendProxyConfigured,
@@ -285,8 +287,11 @@ function FootTrafficScreen() {
       if (ipLoc) {
         setCenter(ipLoc.coords);
         setAreaLabel(ipLoc.label);
+        setAnalyticsCity(ipLoc.label);
+        trackEvent("app_opened", { city: ipLoc.label });
         loadFreeVenues({ targetCenter: ipLoc.coords, overrideLabel: ipLoc.label });
       } else {
+        trackEvent("app_opened", { city: "San Francisco" });
         loadFreeVenues();
       }
     })();
@@ -356,6 +361,7 @@ function FootTrafficScreen() {
 
   const openPaywall = useCallback(
     (reason?: string, pendingPlace?: PlaceTraffic | null) => {
+      trackEvent("paywall_opened", { reason: reason ?? "manual" });
       setPaywallReason(reason ?? null);
       setPendingLiveAfterUpgrade(pendingPlace ?? null);
       setPaywallOpen(true);
@@ -393,6 +399,7 @@ function FootTrafficScreen() {
 
   const handleReportCrowd = useCallback(
     (placeId: string, status: CommunityCrowdStatus) => {
+      trackEvent("crowd_reported", { venueId: placeId, status });
       setCommunityReports((prev) => {
         const existing = prev[placeId];
         const next: CommunityReportsMap = {
@@ -1302,9 +1309,36 @@ function FootTrafficScreen() {
 }
 
 export default function App() {
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() => {
+    if (typeof window !== "undefined" && window.location?.pathname) {
+      return window.location.pathname.startsWith("/admin");
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPopState = () => {
+      setIsAdminRoute(window.location.pathname.startsWith("/admin"));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const handleBackToMap = () => {
+    if (typeof window !== "undefined" && window.history?.pushState) {
+      window.history.pushState({}, "", "/");
+    }
+    setIsAdminRoute(false);
+  };
+
   return (
     <SafeAreaProvider>
-      <FootTrafficScreen />
+      {isAdminRoute ? (
+        <AdminDashboard onBackToMap={handleBackToMap} />
+      ) : (
+        <FootTrafficScreen />
+      )}
     </SafeAreaProvider>
   );
 }

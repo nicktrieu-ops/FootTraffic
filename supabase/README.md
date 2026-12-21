@@ -27,6 +27,14 @@ Server-side backend proxy enforcing FootTraffic's caching, secret-isolation, and
   - Syncs `user_profiles.is_pro`, `tier`, `pro_plan`, and `pro_expires_at` on `INITIAL_PURCHASE`, `RENEWAL`, `CANCELLATION`, `EXPIRATION`, and `BILLING_ISSUE`.
   - Automatically resets the user's `150` monthly live lookup allowance (`reset_user_monthly_usage`) on `INITIAL_PURCHASE` and `RENEWAL`.
 
+### 4. `POST /functions/v1/track-event`
+- Receives batched frontend events from `trackEvent(eventName, metadata)`, upserts `users_crm` (updating `last_active_at`, `city`, `platform`, `acquisition_source`, and `crowd_reports_count`), and bulk-inserts into `analytics_events`.
+
+### 5. `GET / POST /functions/v1/admin-crm`
+- Protected admin endpoint (requires Supabase JWT with `role = 'admin'` or `X-Admin-Secret` header matching `ADMIN_DASHBOARD_SECRET`).
+- `GET`: Returns KPIs (Total Users, Active Pro, MRR, MTD API Spend, Cache Hit Rate %, Net Margin), `users_crm`, Top 10 Cities, and Acquisition Sources.
+- `POST`: Executes `grant_trial` (7-day Pro Trial), `reset_quota`, and `toggle_flag` (throttle abusive accounts).
+
 ## Deployment
 
 ```bash
@@ -41,7 +49,8 @@ npx supabase db push
 npx supabase secrets set \
   GOOGLE_PLACES_API_KEY="your-server-google-places-key" \
   REWARDED_AD_SECRET="your-random-32-byte-hmac-secret" \
-  REVENUECAT_WEBHOOK_AUTH_KEY="your-revenuecat-webhook-bearer-secret"
+  REVENUECAT_WEBHOOK_AUTH_KEY="your-revenuecat-webhook-bearer-secret" \
+  ADMIN_DASHBOARD_SECRET="your-strong-admin-dashboard-passcode"
 # Optional:
 # npx supabase secrets set BESTTIME_API_KEY_PRIVATE="your-besttime-private-key"
 
@@ -49,6 +58,8 @@ npx supabase secrets set \
 npx supabase functions deploy search-venues --no-verify-jwt
 npx supabase functions deploy get-live-traffic --no-verify-jwt
 npx supabase functions deploy revenuecat-webhook --no-verify-jwt
+npx supabase functions deploy track-event --no-verify-jwt
+npx supabase functions deploy admin-crm --no-verify-jwt
 ```
 
 ## Frontend Configuration (`.env` / Vercel)
