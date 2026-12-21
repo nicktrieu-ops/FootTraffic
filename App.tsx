@@ -26,6 +26,7 @@ import {
 } from "./src/services/crowdEngine";
 import {
   DEFAULT_CENTER,
+  detectIpLocation,
   fetchGooglePlacesTraffic,
   fetchOsmPlacesTraffic,
   geocodeLocation,
@@ -180,6 +181,42 @@ function FootTrafficScreen() {
     },
     [apiKey, center, searchQuery, category, areaLabel]
   );
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === "granted") {
+          const pos = await Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          });
+          if (!active) return;
+          const next = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setCenter(next);
+          setAreaLabel("Your Location");
+          loadPlaces({ targetCenter: next, overrideLabel: "Your Location" });
+          return;
+        }
+      } catch {
+        // Fall through to IP geolocation
+      }
+
+      const ipLoc = await detectIpLocation();
+      if (!active) return;
+      if (ipLoc) {
+        setCenter(ipLoc.coords);
+        setAreaLabel(ipLoc.label);
+        loadPlaces({ targetCenter: ipLoc.coords, overrideLabel: ipLoc.label });
+      } else {
+        loadPlaces();
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     loadPlaces();

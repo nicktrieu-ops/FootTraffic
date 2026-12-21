@@ -90,6 +90,47 @@ export async function geocodeLocation(
   }
 }
 
+export async function detectIpLocation(): Promise<GeocodedLocation | null> {
+  const endpoints = [
+    {
+      url: "https://ipwho.is/",
+      parse: (d: Record<string, unknown>) =>
+        d.success !== false && typeof d.latitude === "number" && typeof d.longitude === "number"
+          ? {
+              coords: { lat: d.latitude, lng: d.longitude },
+              label: (d.city as string) || (d.region as string) || "Your Area",
+            }
+          : null,
+    },
+    {
+      url: "https://ipapi.co/json/",
+      parse: (d: Record<string, unknown>) =>
+        typeof d.latitude === "number" && typeof d.longitude === "number"
+          ? {
+              coords: { lat: d.latitude, lng: d.longitude },
+              label: (d.city as string) || (d.region as string) || "Your Area",
+            }
+          : null,
+    },
+  ];
+
+  for (const ep of endpoints) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(ep.url, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const data = (await res.json()) as Record<string, unknown>;
+      const parsed = ep.parse(data);
+      if (parsed) return parsed;
+    } catch {
+      // try next provider
+    }
+  }
+  return null;
+}
+
 function inferCategory(
   types: string[] = [],
   requestedCategory: PlaceCategory
@@ -343,72 +384,144 @@ export async function fetchOsmPlacesTraffic(params: {
     .join("");
   const overpassQuery = `[out:json][timeout:5];(${queryBody});out center 24;`;
 
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
+  const overpassMirrors = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+  ];
 
-    const res = await fetch("https://overpass-api.de/api/interpreter", {
-      method: "POST",
-      body: overpassQuery,
+  for (const endpoint of overpassMirrors) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        body: overpassQuery,
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        elements?: Array<{
+          id: number;
+          lat?: number;
+          lon?: number;
+          center?: { lat: number; lon: number };
+          tags?: Record<string, string>;
+        }>;
+      };
+
+      const seenNames = new Set<string>();
+      const results: PlaceTraffic[] = [];
+
+      for (const el of data.elements ?? []) {
+        const name = el.tags?.name?.trim();
+        const lat = el.lat ?? el.center?.lat;
+        const lng = el.lon ?? el.center?.lon;
+        if (!name || lat === undefined || lng === undefined) continue;
+        if (seenNames.has(name.toLowerCase())) continue;
+        seenNames.add(name.toLowerCase());
+
+        const cat = mapOsmTagsToCategory(el.tags, category);
+        const id = `osm-${el.id}`;
+        const crowd = estimateCrowdForPlace({
+          id,
+          category: cat,
+          isOpenNow: true,
+        });
+
+        const street = [el.tags?.["addr:housenumber"], el.tags?.["addr:street"]]
+          .filter(Boolean)
+          .join(" ");
+        const city = el.tags?.["addr:city"] ?? locationLabel ?? "";
+        const address =
+          [street, city].filter(Boolean).join(", ") ||
+          `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
+        results.push({
+          id,
+          name,
+          category: cat,
+          address,
+          lat,
+          lng,
+          isOpenNow: true,
+          distanceKm: calculateDistanceKm(center, { lat, lng }),
+          source: "demo",
+          ...crowd,
+        });
+
+        if (results.length >= 20) break;
+      }
+
+      if (results.length > 0) return results;
+    } catch {
+      // try next mirror
+    }
+  }
+
+  // Reliable fallback: Nominatim bounded search around the map viewport
+  try {
+    const catOption = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
+    const searchTerm =
+      category === "all" ? "cafe" : catOption.queryTerm.split(" ")[0];
+    const dLat = 0.035;
+    const dLng = 0.035;
+    const viewbox = `${center.lng - dLng},${center.lat + dLat},${center.lng + dLng},${center.lat - dLat}`;
+    const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
+      searchTerm
+    )}&bounded=1&viewbox=${viewbox}&limit=16&addressdetails=1`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(url, {
+      headers: { Accept: "application/json" },
       signal: controller.signal,
     });
     clearTimeout(timer);
 
     if (!res.ok) return [];
-    const data = (await res.json()) as {
-      elements?: Array<{
-        id: number;
-        lat?: number;
-        lon?: number;
-        center?: { lat: number; lon: number };
-        tags?: Record<string, string>;
-      }>;
-    };
+    const items = (await res.json()) as Array<{
+      place_id: number;
+      lat: string;
+      lon: string;
+      name?: string;
+      display_name?: string;
+    }>;
 
-    const seenNames = new Set<string>();
-    const results: PlaceTraffic[] = [];
+    const fallbackCat: Exclude<PlaceCategory, "all"> =
+      category === "all" ? "coffee" : category;
 
-    for (const el of data.elements ?? []) {
-      const name = el.tags?.name?.trim();
-      const lat = el.lat ?? el.center?.lat;
-      const lng = el.lon ?? el.center?.lon;
-      if (!name || lat === undefined || lng === undefined) continue;
-      if (seenNames.has(name.toLowerCase())) continue;
-      seenNames.add(name.toLowerCase());
-
-      const cat = mapOsmTagsToCategory(el.tags, category);
-      const id = `osm-${el.id}`;
-      const crowd = estimateCrowdForPlace({
-        id,
-        category: cat,
-        isOpenNow: true,
+    return items
+      .filter((it) => it.name || it.display_name)
+      .map((it) => {
+        const lat = parseFloat(it.lat);
+        const lng = parseFloat(it.lon);
+        const name =
+          it.name || it.display_name?.split(",")[0]?.trim() || "Local Spot";
+        const address =
+          it.display_name?.split(",").slice(1, 3).join(",").trim() ||
+          locationLabel ||
+          `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        const crowd = estimateCrowdForPlace({
+          id: `nom-${it.place_id}`,
+          category: fallbackCat,
+          isOpenNow: true,
+        });
+        return {
+          id: `nom-${it.place_id}`,
+          name,
+          category: fallbackCat,
+          address,
+          lat,
+          lng,
+          isOpenNow: true,
+          distanceKm: calculateDistanceKm(center, { lat, lng }),
+          source: "demo" as const,
+          ...crowd,
+        };
       });
-
-      const street = [el.tags?.["addr:housenumber"], el.tags?.["addr:street"]]
-        .filter(Boolean)
-        .join(" ");
-      const city = el.tags?.["addr:city"] ?? locationLabel ?? "";
-      const address =
-        [street, city].filter(Boolean).join(", ") ||
-        `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-
-      results.push({
-        id,
-        name,
-        category: cat,
-        address,
-        lat,
-        lng,
-        isOpenNow: true,
-        distanceKm: calculateDistanceKm(center, { lat, lng }),
-        source: "demo",
-        ...crowd,
-      });
-
-      if (results.length >= 20) break;
-    }
-
-    return results;
   } catch {
     return [];
   }
