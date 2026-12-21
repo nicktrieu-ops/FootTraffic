@@ -185,11 +185,13 @@ function FootTrafficScreen() {
       isNewSearch?: boolean;
       overrideLabel?: string;
       fromMapClick?: boolean;
+      radiusMeters?: number;
     }) => {
       let targetCenter = opts?.targetCenter ?? center;
       const q = (opts?.query ?? searchQuery).trim();
       const cat = opts?.cat ?? category;
       let label = opts?.overrideLabel ?? areaLabel;
+      const radius = opts?.radiusMeters ?? (opts?.fromMapClick ? 1800 : 2500);
 
       if (opts?.isNewSearch && q.length > 0) {
         setIsLoading(true);
@@ -209,7 +211,7 @@ function FootTrafficScreen() {
           const res = await searchVenuesViaProxy({
             lat: targetCenter.lat,
             lng: targetCenter.lng,
-            radius: opts?.fromMapClick ? 1800 : 2500,
+            radius,
             category: cat,
           });
           setIsLoading(false);
@@ -224,12 +226,17 @@ function FootTrafficScreen() {
 
       // 2. Direct free OpenStreetMap Overpass fallback when proxy isn't configured
       const distFromDefault = calculateDistanceKm(DEFAULT_CENTER, targetCenter);
-      if (opts?.fromMapClick || opts?.isNewSearch || distFromDefault > 5) {
+      if (
+        opts?.fromMapClick ||
+        opts?.isNewSearch ||
+        opts?.radiusMeters !== undefined ||
+        distFromDefault > 5
+      ) {
         setIsLoading(true);
         const osmPlaces = await fetchOsmPlacesTraffic({
           center: targetCenter,
           category: cat,
-          radiusMeters: opts?.fromMapClick ? 1800 : 2600,
+          radiusMeters: radius,
           locationLabel: label,
         });
         setIsLoading(false);
@@ -673,6 +680,60 @@ function FootTrafficScreen() {
     loadFreeVenues({ targetCenter: next, query: "", overrideLabel: undefined });
   };
 
+  // "Near Me" button -> searches close by (900m) around clicked spot or user's live geolocation
+  const handleNearMe = useCallback(async () => {
+    setSelectedPlaceId(null);
+    setSelectedSavedOverride(null);
+
+    if (searchPin) {
+      setCenter(searchPin);
+      setAreaLabel("near clicked spot");
+      loadFreeVenues({
+        targetCenter: searchPin,
+        query: "",
+        overrideLabel: "near clicked spot",
+        fromMapClick: true,
+        radiusMeters: 900,
+      });
+      return;
+    }
+
+    let target: Coordinates | null = null;
+    let label = "Your Location";
+
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status === "granted") {
+        const pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+        target = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      }
+    } catch {
+      // Fall back to IP geolocation
+    }
+
+    if (!target) {
+      const ipLoc = await detectIpLocation();
+      if (ipLoc) {
+        target = ipLoc.coords;
+        label = ipLoc.label;
+      }
+    }
+
+    const finalCoords = target ?? center;
+    setSearchPin(finalCoords);
+    setCenter(finalCoords);
+    setAreaLabel(label);
+    loadFreeVenues({
+      targetCenter: finalCoords,
+      query: "",
+      overrideLabel: label,
+      fromMapClick: true,
+      radiusMeters: 900,
+    });
+  }, [searchPin, center, loadFreeVenues]);
+
   const handleMapClick = useCallback(
     (coords: Coordinates) => {
       setSearchPin(coords);
@@ -965,21 +1026,43 @@ function FootTrafficScreen() {
                 </View>
               </View>
 
-              <Pressable
-                onPress={handleSearchThisArea}
-                className="self-center bg-white px-4 py-2 rounded-full flex-row items-center"
-                style={{
-                  shadowColor: "#000",
-                  shadowOpacity: 0.16,
-                  shadowRadius: 8,
-                  elevation: 4,
-                }}
+              <View
+                className="self-center flex-row items-center gap-2"
+                pointerEvents="box-none"
               >
-                <Feather name="search" size={12} color="#1a73e8" />
-                <Text className="text-xs font-semibold text-[#1a73e8] ml-1.5">
-                  {isLoading ? "Searching area…" : "Search This Area"}
-                </Text>
-              </Pressable>
+                <Pressable
+                  onPress={handleNearMe}
+                  className="bg-[#1a73e8] active:bg-[#1557b0] px-4 py-2 rounded-full flex-row items-center"
+                  style={{
+                    shadowColor: "#000",
+                    shadowOpacity: 0.18,
+                    shadowRadius: 8,
+                    elevation: 4,
+                  }}
+                  accessibilityLabel="Search places near me or clicked location"
+                >
+                  <Feather name="navigation" size={12} color="#ffffff" />
+                  <Text className="text-xs font-semibold text-white ml-1.5">
+                    Near Me
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={handleSearchThisArea}
+                  className="bg-white px-4 py-2 rounded-full flex-row items-center"
+                  style={{
+                    shadowColor: "#000",
+                    shadowOpacity: 0.16,
+                    shadowRadius: 8,
+                    elevation: 4,
+                  }}
+                >
+                  <Feather name="search" size={12} color="#1a73e8" />
+                  <Text className="text-xs font-semibold text-[#1a73e8] ml-1.5">
+                    {isLoading ? "Searching area…" : "Search This Area"}
+                  </Text>
+                </Pressable>
+              </View>
             </View>
           ) : (
             <View
@@ -1015,15 +1098,28 @@ function FootTrafficScreen() {
                 />
               )}
               {mobileViewMode === "map" && (
-                <Pressable
-                  onPress={handleSearchThisArea}
-                  className="self-center bg-white px-4 py-2 rounded-full flex-row items-center shadow-md"
-                >
-                  <Feather name="search" size={12} color="#1a73e8" />
-                  <Text className="text-xs font-semibold text-[#1a73e8] ml-1.5">
-                    {isLoading ? "Searching area…" : "Search This Area"}
-                  </Text>
-                </Pressable>
+                <View className="self-center flex-row items-center gap-2">
+                  <Pressable
+                    onPress={handleNearMe}
+                    className="bg-[#1a73e8] active:bg-[#1557b0] px-3.5 py-2 rounded-full flex-row items-center shadow-md"
+                    accessibilityLabel="Search places near me or clicked location"
+                  >
+                    <Feather name="navigation" size={12} color="#ffffff" />
+                    <Text className="text-xs font-semibold text-white ml-1.5">
+                      Near Me
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    onPress={handleSearchThisArea}
+                    className="bg-white px-3.5 py-2 rounded-full flex-row items-center shadow-md"
+                  >
+                    <Feather name="search" size={12} color="#1a73e8" />
+                    <Text className="text-xs font-semibold text-[#1a73e8] ml-1.5">
+                      {isLoading ? "Searching area…" : "Search This Area"}
+                    </Text>
+                  </Pressable>
+                </View>
               )}
             </View>
           )}
