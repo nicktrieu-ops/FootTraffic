@@ -420,7 +420,7 @@ function FootTrafficScreen({
 
   const handleTierPillPress = () => {
     if (userTier === "free") {
-      openPaywall("Upgrade to FootTraffic Pro for ad-free browsing, 120 live checks/month, and unlimited saved venues.");
+      openPaywall("Upgrade to Stillspot Pro for ad-free browsing, 120 live checks/month, and unlimited saved venues.");
     } else {
       // Allow toggling back to Free during testing
       setUserTier("free");
@@ -957,7 +957,7 @@ function FootTrafficScreen({
 
                 <PlaceListDrawer
                 showAds={userTier === "free"}
-                onPressRemoveAds={() => openPaywall("Go 100% ad-free with FootTraffic Pro.")}
+                onPressRemoveAds={() => openPaywall("Go 100% ad-free with Stillspot Pro.")}
                 quietNowActive={quietNowSort}
                 onPressSortQuietNow={handleSortQuietNow}
                   places={displayedPlaces}
@@ -975,7 +975,7 @@ function FootTrafficScreen({
                 <AdBanner
                   visible={userTier === "free"}
                   onPressRemoveAds={() =>
-                    openPaywall("Go 100% ad-free with FootTraffic Pro.")
+                    openPaywall("Go 100% ad-free with Stillspot Pro.")
                   }
                 />
               </>
@@ -1028,7 +1028,7 @@ function FootTrafficScreen({
             <View className="flex-1 pt-36">
               <PlaceListDrawer
                 showAds={userTier === "free"}
-                onPressRemoveAds={() => openPaywall("Go 100% ad-free with FootTraffic Pro.")}
+                onPressRemoveAds={() => openPaywall("Go 100% ad-free with Stillspot Pro.")}
                 quietNowActive={quietNowSort}
                 onPressSortQuietNow={handleSortQuietNow}
                 places={displayedPlaces}
@@ -1045,7 +1045,7 @@ function FootTrafficScreen({
               <AdBanner
                 visible={userTier === "free"}
                 onPressRemoveAds={() =>
-                  openPaywall("Go 100% ad-free with FootTraffic Pro.")
+                  openPaywall("Go 100% ad-free with Stillspot Pro.")
                 }
               />
             </View>
@@ -1387,7 +1387,7 @@ function FootTrafficScreen({
           if (!isWide) setMobileViewMode("map");
         }}
         onChangePreference={setPreference}
-        onOpenPaywall={() => openPaywall("Upgrade to FootTraffic Pro")}
+        onOpenPaywall={() => openPaywall("Upgrade to Stillspot Pro")}
         onOpenLogin={() => onOpenLogin()}
         onSignOut={onSignOut}
         onOpenAdmin={() => {

@@ -88,7 +88,7 @@ export const ProfileMenuDrawer: React.FC<ProfileMenuDrawerProps> = ({
                 <Feather name="navigation" size={14} color="#ffffff" />
               </View>
               <Text className="text-lg font-semibold text-[#202124]">
-                Foot<Text className="text-[#1a73e8]">Traffic</Text>
+                Still<Text className="text-[#1a73e8]">spot</Text>
               </Text>
             </View>
             <Pressable
@@ -164,7 +164,7 @@ export const ProfileMenuDrawer: React.FC<ProfileMenuDrawerProps> = ({
                 >
                   <Feather name="zap" size={13} color="#ffffff" />
                   <Text className="text-xs font-semibold text-white ml-1.5">
-                    Upgrade to FootTraffic Pro
+                    Upgrade to Stillspot Pro
                   </Text>
                 </Pressable>
               )}

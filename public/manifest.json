@@ -1,0 +1,16 @@
+{
+  "name": "Stillspot: Quiet Places Map",
+  "short_name": "Stillspot",
+  "description": "Find calm, uncrowded cafés, parks, libraries, and study spots near you using live foot traffic data.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafd",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ]
+}

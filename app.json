@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "FootTraffic",
+    "name": "Stillspot",
     "slug": "foot-traffic",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -9,7 +9,7 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "FootTraffic uses your location to find nearby coffee shops, restaurants, malls, and quiet spots."
+        "NSLocationWhenInUseUsageDescription": "Stillspot uses your location to find nearby coffee shops, restaurants, malls, and quiet spots."
       }
     },
     "android": {
@@ -33,7 +33,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "FootTraffic uses your location to find nearby places and live crowd density."
+          "locationWhenInUsePermission": "Stillspot uses your location to find nearby places and live crowd density."
         }
       ]
     ]

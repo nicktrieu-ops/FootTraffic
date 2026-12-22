@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.foottraffic.app",
-  appName: "FootTraffic",
+  appName: "Stillspot",
   webDir: "dist",
   android: {
     allowMixedContent: false,

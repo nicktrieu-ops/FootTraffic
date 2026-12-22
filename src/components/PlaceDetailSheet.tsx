@@ -139,12 +139,12 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
     place.crowdLevel > bellStats.upperDeviationThreshold;
 
   const livePhrase = currentLiveExceedsBellCurve
-    ? "Busier than normal — introverts avoid"
+    ? "Busier than usual — peak hours"
     : place.crowdLevel <= 30
-      ? "Not too busy"
+      ? "Good breathing room"
       : place.crowdLevel <= 55
-        ? "A little busy"
-        : "Busy right now";
+        ? "Moderately lively"
+        : "Peak hours right now";
 
   const activePoint =
     selectedHour !== null

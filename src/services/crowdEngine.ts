@@ -195,13 +195,13 @@ export function getCrowdColor(tier: CrowdTier): string {
 export function getCrowdLabel(tier: CrowdTier): string {
   switch (tier) {
     case "quiet":
-      return "Quiet";
+      return "Low crowd";
     case "moderate":
       return "Moderate";
     case "busy":
-      return "Busy";
+      return "Peak hours";
     case "packed":
-      return "Packed";
+      return "Very busy";
   }
 }
 

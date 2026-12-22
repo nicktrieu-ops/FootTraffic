@@ -102,7 +102,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <Feather name="user" size={16} color="#ffffff" />
               </View>
               <Text className="text-lg font-semibold text-[#202124]">
-                {mode === "signin" ? "Log in to FootTraffic" : "Create Account"}
+                {mode === "signin" ? "Log in to Stillspot" : "Create Account"}
               </Text>
             </View>
             <Pressable

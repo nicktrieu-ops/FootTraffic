@@ -1,4 +1,4 @@
-# FootTraffic — Live Crowd & Quiet Spot Finder
+# Stillspot — Live Crowd & Quiet Spot Finder
 
 Cross-platform **React Native (Expo)** + **Tailwind CSS (NativeWind)** app that maps foot-traffic density—like Google Traffic for people—across **Web**, **Android**, and **iOS** from a single codebase.
 
@@ -10,7 +10,7 @@ Cross-platform **React Native (Expo)** + **Tailwind CSS (NativeWind)** app that 
 - **24-Hour Crowd Forecast**: Tap any place to see its live crowd percentage, estimated wait time, hourly crowd bar chart, and **Quietest Window** recommendation.
 - **Google Places API (New) + Demo Mode**: Works immediately in Demo Mode out of the box, or connect a Google Maps Platform API key (via `.env` or the in-app **Demo / Google Live** button) to fetch real nearby venues, ratings, review counts, and open status.
 
-> **Note on Google Live Crowd Data**: Google's public Places API (New) provides live venue metadata (open/closed status, ratings, review counts, coordinates) but does not expose proprietary Popular Times counts. FootTraffic combines live Google Places metadata with category and time-of-day crowd models to estimate real-time foot traffic.
+> **Note on Google Live Crowd Data**: Google's public Places API (New) provides live venue metadata (open/closed status, ratings, review counts, coordinates) but does not expose proprietary Popular Times counts. Stillspot combines live Google Places metadata with category and time-of-day crowd models to estimate real-time foot traffic.
 
 ## Running Locally
 

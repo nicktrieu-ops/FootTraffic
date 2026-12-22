@@ -443,7 +443,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </View>
             <View>
               <Text className="text-lg font-bold text-[#202124]">
-                FootTraffic Admin &amp; CRM
+                Stillspot Admin &amp; CRM
               </Text>
               <Text className="text-xs text-[#5f6368]">
                 Protected · role=&apos;admin&apos; required
@@ -498,7 +498,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <Pressable onPress={onBackToMap} className="py-2 items-center mt-1">
               <Text className="text-xs font-medium text-[#5f6368]">
-                ← Back to FootTraffic Map
+                ← Back to Stillspot Map
               </Text>
             </Pressable>
           </View>
@@ -526,7 +526,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </Pressable>
           <View>
             <Text className="text-base font-bold text-[#202124]">
-              FootTraffic Admin &amp; CRM
+              Stillspot Admin &amp; CRM
             </Text>
             <Text className="text-[11px] text-[#5f6368]">
               {isLiveMode ? "Connected to Supabase Live" : "Demo Preview Mode"}

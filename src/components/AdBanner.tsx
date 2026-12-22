@@ -57,7 +57,7 @@ export const AdBanner: React.FC<AdBannerProps> = ({
             Sponsored · AdMob Banner Slot
           </Text>
           <Text className="text-[10px] text-[#70757a]" numberOfLines={1}>
-            Free tier · Go ad-free with FootTraffic Pro
+            Free tier · Go ad-free with Stillspot Pro
           </Text>
         </View>
       </View>

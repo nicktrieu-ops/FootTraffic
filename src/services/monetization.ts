@@ -143,7 +143,7 @@ export async function restoreProPurchases(): Promise<{
     return {
       isPro: active,
       message: active
-        ? "FootTraffic Pro subscription restored!"
+        ? "Stillspot Pro subscription restored!"
         : "No active Pro subscription found for this store account.",
     };
   }
@@ -158,7 +158,7 @@ export async function restoreProPurchases(): Promise<{
         return {
           isPro: active,
           message: active
-            ? "FootTraffic Pro subscription restored!"
+            ? "Stillspot Pro subscription restored!"
             : "No active Pro subscription found for this store account.",
         };
       } catch {
