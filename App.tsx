@@ -2,6 +2,7 @@ import "./global.css";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
+  ScrollView,
   StatusBar,
   Text,
   useWindowDimensions,
@@ -19,7 +20,10 @@ import { PaywallModal } from "./src/components/PaywallModal";
 import { PlaceDetailSheet } from "./src/components/PlaceDetailSheet";
 import { PlaceListDrawer } from "./src/components/PlaceListDrawer";
 import { ProfileMenuDrawer } from "./src/components/ProfileMenuDrawer";
-import { IntrovertSpotShortcut } from "./src/constants/introvertSpots";
+import {
+  INTROVERT_SPOT_SHORTCUTS,
+  IntrovertSpotShortcut,
+} from "./src/constants/introvertSpots";
 import { SavedListsPanel } from "./src/components/SavedListsPanel";
 import { SaveToListModal } from "./src/components/SaveToListModal";
 import {
@@ -847,6 +851,36 @@ function FootTrafficScreen() {
                 Saved
               </Text>
             </Pressable>
+
+            {/* Common introvert searches */}
+            <View className="w-8 h-px bg-slate-200" />
+            <ScrollView
+              className="w-full flex-1"
+              contentContainerStyle={{ alignItems: "center", gap: 14, paddingBottom: 16 }}
+              showsVerticalScrollIndicator={false}
+            >
+              {INTROVERT_SPOT_SHORTCUTS.map((sc) => (
+                <Pressable
+                  key={sc.id}
+                  onPress={() => handleSelectIntrovertSpot(sc)}
+                  className="items-center w-full"
+                  accessibilityLabel={sc.label}
+                >
+                  <View
+                    className="w-10 h-10 rounded-full items-center justify-center"
+                    style={{ backgroundColor: sc.bg }}
+                  >
+                    <Feather name={sc.icon} size={17} color={sc.color} />
+                  </View>
+                  <Text
+                    className="text-[10px] mt-1 font-medium text-[#5f6368] text-center"
+                    numberOfLines={1}
+                  >
+                    {sc.shortLabel}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           </View>
         )}
 

@@ -241,14 +241,17 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
 
                 {/* Right Crowd Percentage Circle (Green -> Orange -> Red) */}
                 <View
-                  className="w-11 h-11 rounded-full items-center justify-center shrink-0"
+                  className="w-12 h-12 rounded-full items-center justify-center shrink-0"
                   style={{
                     backgroundColor: circleColor,
-                    shadowColor: circleColor,
-                    shadowOpacity: 0.25,
-                    shadowRadius: 4,
+                    // White ring + soft shadow, matching the search window
+                    borderWidth: 3,
+                    borderColor: "#ffffff",
+                    shadowColor: "#000",
+                    shadowOpacity: 0.22,
+                    shadowRadius: 6,
                     shadowOffset: { width: 0, height: 2 },
-                    elevation: 2,
+                    elevation: 3,
                   }}
                 >
                   <Text className="text-xs font-bold text-white">
