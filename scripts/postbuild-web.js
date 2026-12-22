@@ -27,7 +27,9 @@ const seoTags = `
     <meta property="og:title" content="Stillspot — Quiet Places Map" />
     <meta property="og:description" content="Stillspot uses live foot traffic data to help you avoid crowds and find quiet cafés, parks, and study spots near you." />
     <meta property="og:site_name" content="Stillspot" />
+    <meta property="og:url" content="https://stillspot.vercel.app" />
     <meta property="og:type" content="website" />
+    <link rel="canonical" href="https://stillspot.vercel.app" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Stillspot — Quiet Places Map" />
     <meta name="twitter:description" content="Stillspot uses live foot traffic data to help you avoid crowds and find quiet cafés, parks, and study spots near you." />

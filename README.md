@@ -1,4 +1,8 @@
-# Stillspot — Live Crowd & Quiet Spot Finder
+# Stillspot — Quiet Places Map
+
+Find calm, uncrowded cafés, parks, libraries, and study spots near you using live foot traffic data.
+
+- **Live Web App:** https://stillspot.vercel.app
 
 Cross-platform **React Native (Expo)** + **Tailwind CSS (NativeWind)** app that maps foot-traffic density—like Google Traffic for people—across **Web**, **Android**, and **iOS** from a single codebase.
 
