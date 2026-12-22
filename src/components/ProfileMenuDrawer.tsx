@@ -1,12 +1,15 @@
 import React from "react";
 import { Modal, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { AuthUser } from "../services/firebaseAuth";
 import { CrowdPreference, UserTier } from "../types/place";
 
 interface ProfileMenuDrawerProps {
   visible: boolean;
   userId: string;
   userTier: UserTier;
+  authUser: AuthUser | null;
+  isAdmin: boolean;
   areaLabel?: string;
   savedCount: number;
   reportsCount: number;
@@ -18,6 +21,8 @@ interface ProfileMenuDrawerProps {
   onSelectIntrovertMode: () => void;
   onChangePreference: (pref: CrowdPreference) => void;
   onOpenPaywall: () => void;
+  onOpenLogin: () => void;
+  onSignOut: () => void;
   onOpenAdmin: () => void;
   onClose: () => void;
 }
@@ -26,6 +31,8 @@ export const ProfileMenuDrawer: React.FC<ProfileMenuDrawerProps> = ({
   visible,
   userId,
   userTier,
+  authUser,
+  isAdmin,
   areaLabel,
   savedCount,
   reportsCount,
@@ -37,11 +44,24 @@ export const ProfileMenuDrawer: React.FC<ProfileMenuDrawerProps> = ({
   onSelectIntrovertMode,
   onChangePreference,
   onOpenPaywall,
+  onOpenLogin,
+  onSignOut,
   onOpenAdmin,
   onClose,
 }) => {
   const isPro = userTier === "pro";
   const shortId = userId.slice(0, 8).toUpperCase();
+  const profileTitle =
+    authUser?.displayName?.trim() || authUser?.email || `Explorer #${shortId}`;
+  const profileSubtitle = authUser?.email
+    ? authUser.displayName
+      ? authUser.email
+      : areaLabel
+        ? `Current area: ${areaLabel}`
+        : "Signed in"
+    : areaLabel
+      ? `Current area: ${areaLabel}`
+      : "Global Explorer";
 
   return (
     <Modal
@@ -89,8 +109,8 @@ export const ProfileMenuDrawer: React.FC<ProfileMenuDrawerProps> = ({
                 </View>
                 <View className="flex-1">
                   <View className="flex-row items-center gap-1.5">
-                    <Text className="text-[15px] font-semibold text-[#202124]">
-                      Explorer #{shortId}
+                    <Text className="text-[15px] font-semibold text-[#202124] flex-shrink" numberOfLines={1}>
+                      {profileTitle}
                     </Text>
                     <View
                       className={`px-2 py-0.5 rounded-full ${
@@ -107,7 +127,7 @@ export const ProfileMenuDrawer: React.FC<ProfileMenuDrawerProps> = ({
                     </View>
                   </View>
                   <Text className="text-xs text-[#5f6368] mt-0.5" numberOfLines={1}>
-                    {areaLabel ? `Current area: ${areaLabel}` : "Global Explorer"}
+                    {profileSubtitle}
                   </Text>
                 </View>
               </View>
@@ -248,18 +268,53 @@ export const ProfileMenuDrawer: React.FC<ProfileMenuDrawerProps> = ({
 
             {/* Account & Admin */}
             <View className="py-2">
-              <Pressable
-                onPress={() => {
-                  onClose();
-                  onOpenAdmin();
-                }}
-                className="px-5 py-3 flex-row items-center gap-3.5 active:bg-slate-50"
-              >
-                <Feather name="shield" size={17} color="#5f6368" />
-                <Text className="text-sm text-[#202124]">
-                  Admin & CRM Dashboard
-                </Text>
-              </Pressable>
+              {authUser ? (
+                <Pressable
+                  onPress={() => {
+                    onClose();
+                    onSignOut();
+                  }}
+                  className="px-5 py-3 flex-row items-center gap-3.5 active:bg-slate-50"
+                >
+                  <Feather name="log-out" size={17} color="#5f6368" />
+                  <View className="flex-1">
+                    <Text className="text-sm text-[#202124]">Sign out</Text>
+                    {authUser.email && (
+                      <Text className="text-[11px] text-[#70757a]" numberOfLines={1}>
+                        {authUser.email}
+                      </Text>
+                    )}
+                  </View>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={() => {
+                    onClose();
+                    onOpenLogin();
+                  }}
+                  className="px-5 py-3 flex-row items-center gap-3.5 active:bg-slate-50"
+                >
+                  <Feather name="log-in" size={17} color="#1a73e8" />
+                  <Text className="text-sm font-medium text-[#1a73e8]">
+                    Log in account
+                  </Text>
+                </Pressable>
+              )}
+
+              {isAdmin && (
+                <Pressable
+                  onPress={() => {
+                    onClose();
+                    onOpenAdmin();
+                  }}
+                  className="px-5 py-3 flex-row items-center gap-3.5 active:bg-slate-50"
+                >
+                  <Feather name="shield" size={17} color="#4f46e5" />
+                  <Text className="text-sm font-medium text-indigo-700">
+                    Admin & CRM Dashboard
+                  </Text>
+                </Pressable>
+              )}
 
               <Pressable
                 onPress={() => {

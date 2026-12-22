@@ -14,7 +14,14 @@ import { Feather } from "@expo/vector-icons";
 import { initCapacitorShell } from "./src/services/native/capacitor";
 import { AdBanner } from "./src/components/AdBanner";
 import { AdminDashboard } from "./src/components/AdminDashboard";
+import { AuthModal } from "./src/components/AuthModal";
 import { CrowdPreferenceBar } from "./src/components/CrowdPreferenceBar";
+import {
+  AuthUser,
+  isAdminUser,
+  signOutUser,
+  subscribeToAuthState,
+} from "./src/services/firebaseAuth";
 import { LiveCrowdCard } from "./src/components/LiveCrowdCard";
 import { PaywallModal } from "./src/components/PaywallModal";
 import { PlaceDetailSheet } from "./src/components/PlaceDetailSheet";
@@ -119,7 +126,19 @@ function mapProxyVenuesToTraffic(
   });
 }
 
-function FootTrafficScreen() {
+interface FootTrafficScreenProps {
+  authUser: AuthUser | null;
+  isAdmin: boolean;
+  onOpenLogin: (reason?: string) => void;
+  onSignOut: () => void;
+}
+
+function FootTrafficScreen({
+  authUser,
+  isAdmin,
+  onOpenLogin,
+  onSignOut,
+}: FootTrafficScreenProps) {
   const { width } = useWindowDimensions();
   const isWide = width >= 840;
 
@@ -1343,6 +1362,8 @@ function FootTrafficScreen() {
         visible={profileMenuOpen}
         userId={userIdRef.current}
         userTier={userTier}
+        authUser={authUser}
+        isAdmin={isAdmin}
         areaLabel={areaLabel}
         savedCount={savedLists.reduce((n, l) => n + l.places.length, 0)}
         reportsCount={Object.keys(communityReports).length}
@@ -1367,8 +1388,10 @@ function FootTrafficScreen() {
         }}
         onChangePreference={setPreference}
         onOpenPaywall={() => openPaywall("Upgrade to FootTraffic Pro")}
+        onOpenLogin={() => onOpenLogin()}
+        onSignOut={onSignOut}
         onOpenAdmin={() => {
-          if (typeof window !== "undefined") {
+          if (isAdmin && typeof window !== "undefined") {
             window.location.hash = "#/admin";
           }
         }}
@@ -1403,6 +1426,18 @@ function detectAdminRoute(): boolean {
 
 export default function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(detectAdminRoute);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalReason, setAuthModalReason] = useState<string | null>(null);
+
+  const isAdmin = isAdminUser(authUser);
+
+  useEffect(() => {
+    const unsub = subscribeToAuthState((user) => {
+      setAuthUser(user);
+    });
+    return unsub;
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1422,13 +1457,93 @@ export default function App() {
     setIsAdminRoute(false);
   };
 
+  const handleOpenLogin = (reason?: string) => {
+    setAuthModalReason(reason ?? null);
+    setAuthModalOpen(true);
+  };
+
+  const handleSignOut = () => {
+    signOutUser().catch(() => {});
+  };
+
   return (
     <SafeAreaProvider>
       {isAdminRoute ? (
-        <AdminDashboard onBackToMap={handleBackToMap} />
+        isAdmin ? (
+          <AdminDashboard onBackToMap={handleBackToMap} />
+        ) : (
+          <SafeAreaView className="flex-1 bg-[#f8fafd] items-center justify-center p-6">
+            <View
+              className="w-full max-w-sm bg-white rounded-3xl p-6 border border-slate-200 items-center"
+              style={{
+                shadowColor: "#000",
+                shadowOpacity: 0.08,
+                shadowRadius: 16,
+                elevation: 4,
+              }}
+            >
+              <View className="w-12 h-12 rounded-full bg-indigo-50 items-center justify-center mb-3">
+                <Feather name="lock" size={22} color="#4f46e5" />
+              </View>
+              <Text className="text-lg font-semibold text-[#202124] text-center">
+                Admin Access Restricted
+              </Text>
+              <Text className="text-xs text-[#5f6368] text-center mt-1.5 leading-5">
+                {authUser
+                  ? `Signed in as ${authUser.email ?? "account"}. This account does not have permission to view the Admin & CRM Dashboard.`
+                  : "Sign in with the authorized owner account to access the Admin & CRM Dashboard."}
+              </Text>
+
+              {!authUser ? (
+                <Pressable
+                  onPress={() =>
+                    handleOpenLogin("Sign in with your authorized admin account.")
+                  }
+                  className="mt-5 w-full py-2.5 rounded-full bg-[#1a73e8] active:bg-[#1558b0] items-center"
+                >
+                  <Text className="text-sm font-semibold text-white">
+                    Log in with Firebase
+                  </Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  onPress={handleSignOut}
+                  className="mt-5 w-full py-2.5 rounded-full bg-slate-100 active:bg-slate-200 items-center"
+                >
+                  <Text className="text-sm font-medium text-[#202124]">
+                    Sign out
+                  </Text>
+                </Pressable>
+              )}
+
+              <Pressable
+                onPress={handleBackToMap}
+                className="mt-3 py-2 items-center"
+              >
+                <Text className="text-xs font-medium text-[#1a73e8]">
+                  Back to Map
+                </Text>
+              </Pressable>
+            </View>
+          </SafeAreaView>
+        )
       ) : (
-        <FootTrafficScreen />
+        <FootTrafficScreen
+          authUser={authUser}
+          isAdmin={isAdmin}
+          onOpenLogin={handleOpenLogin}
+          onSignOut={handleSignOut}
+        />
       )}
+
+      <AuthModal
+        visible={authModalOpen}
+        reason={authModalReason}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthModalReason(null);
+        }}
+      />
     </SafeAreaProvider>
   );
 }
