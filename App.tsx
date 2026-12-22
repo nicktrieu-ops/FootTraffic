@@ -8,14 +8,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import * as Location from "expo-location";
+import * as Location from "./src/services/native/locationShim";
 import { Feather } from "@expo/vector-icons";
-import { maybeShowInterstitial } from "./src/services/admob";
-import { consumeBonusCredit } from "./src/services/quietScore";
+import { initCapacitorShell } from "./src/services/native/capacitor";
 import { AdBanner } from "./src/components/AdBanner";
 import { AdminDashboard } from "./src/components/AdminDashboard";
 import { CrowdPreferenceBar } from "./src/components/CrowdPreferenceBar";
-import { LiveTrafficUnlockModal } from "./src/components/LiveTrafficUnlockModal";
+import { LiveCrowdCard } from "./src/components/LiveCrowdCard";
 import { PaywallModal } from "./src/components/PaywallModal";
 import { PlaceDetailSheet } from "./src/components/PlaceDetailSheet";
 import { PlaceListDrawer } from "./src/components/PlaceListDrawer";
@@ -33,6 +32,7 @@ import { setAnalyticsCity, trackEvent } from "./src/services/analytics";
 import {
   getLiveTrafficViaProxy,
   isBackendProxyConfigured,
+  LiveTrafficResponse,
   ProxyVenue,
   searchVenuesViaProxy,
 } from "./src/services/backendProxy";
@@ -141,12 +141,12 @@ function FootTrafficScreen() {
   >("map");
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [checkingLiveId, setCheckingLiveId] = useState<string | null>(null);
-  const [unlockModalPlace, setUnlockModalPlace] = useState<PlaceTraffic | null>(
-    null
-  );
-  const [unlockModalReason, setUnlockModalReason] = useState<string | null>(
-    null
-  );
+  const [crowdCard, setCrowdCard] = useState<{
+    place: PlaceTraffic;
+    data: LiveTrafficResponse | null;
+    notice: string | null;
+  } | null>(null);
+  const [quietNowSort, setQuietNowSort] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState<boolean>(false);
   const [paywallReason, setPaywallReason] = useState<string | null>(null);
   const [pendingLiveAfterUpgrade, setPendingLiveAfterUpgrade] =
@@ -168,6 +168,7 @@ function FootTrafficScreen() {
   useEffect(() => {
     let active = true;
     (async () => {
+      void initCapacitorShell();
       await initializeRevenueCat(userIdRef.current);
       const isPro = await checkProEntitlement();
       if (active && isPro) {
@@ -201,11 +202,6 @@ function FootTrafficScreen() {
       const cat = opts?.cat ?? category;
       let label = opts?.overrideLabel ?? areaLabel;
       const radius = opts?.radiusMeters ?? (opts?.fromMapClick ? 1800 : 2500);
-
-      if (opts?.isNewSearch) {
-        // Free tier only: max 1 interstitial per INTERSTITIAL_EVERY_N_SEARCHES searches
-        void maybeShowInterstitial(loadUserTier());
-      }
 
       if (opts?.isNewSearch && q.length > 0) {
         setIsLoading(true);
@@ -335,17 +331,19 @@ function FootTrafficScreen() {
     });
   }, [rawPlaces, communityReports]);
 
-  const displayedPlaces = useMemo(
-    () =>
-      sortAndFilterPlaces(
-        enrichedPlaces,
-        preference,
-        null,
-        vibeMode,
-        extrovertMinCrowd
-      ),
-    [enrichedPlaces, preference, vibeMode, extrovertMinCrowd]
-  );
+  const displayedPlaces = useMemo(() => {
+    const sorted = sortAndFilterPlaces(
+      enrichedPlaces,
+      preference,
+      null,
+      vibeMode,
+      extrovertMinCrowd
+    );
+    // Pro: "Sort by Quietest Right Now"
+    return quietNowSort
+      ? [...sorted].sort((a, b) => a.crowdLevel - b.crowdLevel)
+      : sorted;
+  }, [enrichedPlaces, preference, vibeMode, extrovertMinCrowd, quietNowSort]);
 
   const selectedPlace = useMemo(() => {
     const fromDisplayed = displayedPlaces.find((p) => p.id === selectedPlaceId);
@@ -449,7 +447,7 @@ function FootTrafficScreen() {
    * Explicit /get-live-traffic lookup (ONLY fires on explicit user tap).
    */
   const executeLiveTrafficLookup = useCallback(
-    async (place: PlaceTraffic, rewardedAdToken?: string) => {
+    async (place: PlaceTraffic) => {
       setCheckingLiveId(place.id);
       try {
         if (isBackendProxyConfigured()) {
@@ -460,16 +458,22 @@ function FootTrafficScreen() {
             lat: place.lat,
             lng: place.lng,
             userId: userIdRef.current,
-            rewardedAdToken,
+            category: place.category,
           });
 
           if (!res.ok) {
-            setUnlockModalReason(res.quotaError.message);
-            setUnlockModalPlace(place);
+            // Free user out of checks -> calm Pro paywall
+            if (loadUserTier() === "free") {
+              openPaywall(res.quotaError.message);
+              setPendingLiveAfterUpgrade(place);
+            } else {
+              setCrowdCard({ place, data: null, notice: res.quotaError.message });
+            }
             return;
           }
 
           const live = res.data.traffic;
+          const isLive = live.provider === "besttime_live";
           setRawPlaces((prev) =>
             prev.map((p) =>
               p.id === place.id
@@ -478,77 +482,42 @@ function FootTrafficScreen() {
                     crowdLevel: live.crowdLevel,
                     crowdTier: live.crowdTier,
                     estimatedWaitMins: live.estimatedWaitMins,
-                    isOpenNow: live.isOpenNow ?? p.isOpenNow,
-                    rating: live.rating ?? p.rating,
-                    userRatingCount: live.userRatingCount ?? p.userRatingCount,
                     hourlyForecast:
-                      live.hourlyForecast.length > 0
-                        ? live.hourlyForecast
-                        : p.hourlyForecast,
+                      live.hourlyForecast.length > 0 ? live.hourlyForecast : p.hourlyForecast,
                     quietestWindow: live.quietestWindow || p.quietestWindow,
-                    googleMapsUri: live.googleMapsUri || p.googleMapsUri,
-                    liveTrafficVerified: true,
+                    liveTrafficVerified: isLive,
                     liveTrafficUpdatedAt: res.data.updatedAt,
                   }
                 : p
             )
           );
+          setCrowdCard({ place, data: res.data, notice: null });
           return;
         }
 
-        // Local preview mode when Supabase backend URL isn't configured yet
-        const refreshed = estimateCrowdForPlace({
-          id: `${place.id}-live`,
-          category: place.category,
-          rating: place.rating,
-          userRatingCount: place.userRatingCount,
-          isOpenNow: place.isOpenNow,
-        });
-        const nowIso = new Date().toISOString();
-        setRawPlaces((prev) =>
-          prev.map((p) =>
-            p.id === place.id
-              ? {
-                  ...p,
-                  ...refreshed,
-                  liveTrafficVerified: true,
-                  liveTrafficUpdatedAt: nowIso,
-                }
-              : p
-          )
-        );
+        // No backend configured = Phase 1 ($0): community vibes + baseline, nothing spent
+        setCrowdCard({ place, data: null, notice: null });
       } finally {
         setCheckingLiveId(null);
       }
     },
-    []
+    [openPaywall]
   );
 
   const handleCheckLiveTraffic = useCallback(
     (place: PlaceTraffic) => {
-      if (userTier === "free") {
-        // Vibe Check credits earned by community check-ins unlock one live check
-        if (consumeBonusCredit()) {
-          executeLiveTrafficLookup(place, `bonus-credit-${Date.now()}`);
-          return;
-        }
-        setUnlockModalReason(null);
-        setUnlockModalPlace(place);
-        return;
-      }
       executeLiveTrafficLookup(place);
-    },
-    [userTier, executeLiveTrafficLookup]
-  );
-
-  const handleUnlockWithAd = useCallback(
-    (place: PlaceTraffic, token?: string) => {
-      setUnlockModalPlace(null);
-      setUnlockModalReason(null);
-      executeLiveTrafficLookup(place, token ?? "rewarded-ad-unlocked");
     },
     [executeLiveTrafficLookup]
   );
+
+  const handleSortQuietNow = useCallback(() => {
+    if (userTier === "free") {
+      openPaywall("Sorting by what's quietest right now is a Pro feature.");
+      return;
+    }
+    setQuietNowSort((v) => !v);
+  }, [userTier, openPaywall]);
 
   const handleSuccessPro = useCallback(() => {
     setUserTier("pro");
@@ -934,6 +903,10 @@ function FootTrafficScreen() {
                 </View>
 
                 <PlaceListDrawer
+                showAds={userTier === "free"}
+                onPressRemoveAds={() => openPaywall("Go 100% ad-free with FootTraffic Pro.")}
+                quietNowActive={quietNowSort}
+                onPressSortQuietNow={handleSortQuietNow}
                   places={displayedPlaces}
                   selectedPlaceId={selectedPlaceId}
                   preference={preference}
@@ -1001,6 +974,10 @@ function FootTrafficScreen() {
           {!isWide && mobileViewMode === "list" && (
             <View className="flex-1 pt-36">
               <PlaceListDrawer
+                showAds={userTier === "free"}
+                onPressRemoveAds={() => openPaywall("Go 100% ad-free with FootTraffic Pro.")}
+                quietNowActive={quietNowSort}
+                onPressSortQuietNow={handleSortQuietNow}
                 places={displayedPlaces}
                 selectedPlaceId={selectedPlaceId}
                 preference={preference}
@@ -1299,6 +1276,8 @@ function FootTrafficScreen() {
                 onReportCrowd={handleReportCrowd}
                 onCheckLiveTraffic={handleCheckLiveTraffic}
                 onPressSave={handlePressSavePlace}
+                userTier={userTier}
+                onRequestPaywall={(r) => openPaywall(r)}
                 onClose={() => {
                   setSelectedPlaceId(null);
                   setSelectedSavedOverride(null);
@@ -1318,23 +1297,12 @@ function FootTrafficScreen() {
         onClose={() => setSaveModalPlace(null)}
       />
 
-      <LiveTrafficUnlockModal
-        visible={unlockModalPlace !== null}
-        place={unlockModalPlace}
-        reason={unlockModalReason}
-        onUnlockWithAd={handleUnlockWithAd}
-        onOpenPaywall={(place) => {
-          setUnlockModalPlace(null);
-          setUnlockModalReason(null);
-          openPaywall(
-            `Unlock instant 1-tap live traffic for ${place.name} and up to 120 live checks/month.`,
-            place
-          );
-        }}
-        onClose={() => {
-          setUnlockModalPlace(null);
-          setUnlockModalReason(null);
-        }}
+      <LiveCrowdCard
+        visible={crowdCard !== null}
+        place={crowdCard?.place ?? null}
+        data={crowdCard?.data}
+        notice={crowdCard?.notice}
+        onClose={() => setCrowdCard(null)}
       />
 
       <ProfileMenuDrawer

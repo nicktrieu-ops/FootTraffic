@@ -1,6 +1,8 @@
+import { openExternalLink } from "../services/native/openExternal";
 import React, { useMemo, useState } from "react";
 import { Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { hasQuietAlert, toggleQuietAlert } from "../services/quietAlerts";
 import { buildFreeGoogleMapsDeepLink, submitCheckinViaProxy } from "../services/backendProxy";
 import {
   computeQuietScore,
@@ -30,6 +32,8 @@ interface PlaceDetailSheetProps {
   onCheckLiveTraffic: (place: PlaceTraffic) => void;
   onPressSave?: (place: PlaceTraffic) => void;
   onClose: () => void;
+  userTier?: "free" | "pro";
+  onRequestPaywall?: (reason: string) => void;
 }
 
 const REPORT_OPTIONS: { id: CommunityCrowdStatus; label: string; color: string }[] = [
@@ -60,7 +64,10 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
   onCheckLiveTraffic,
   onPressSave,
   onClose,
+  userTier = "free",
+  onRequestPaywall,
 }) => {
+  const [alertOn, setAlertOn] = useState(() => hasQuietAlert(place.id));
   const [showReportPicker, setShowReportPicker] = useState(false);
   const [soloSeating, setSoloSeating] = useState(true);
   const [vibeMsg, setVibeMsg] = useState<string | null>(null);
@@ -146,7 +153,7 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
 
   const handleOpenGoogleMapsFree = () => {
     const url = buildFreeGoogleMapsDeepLink(place.name, place.address);
-    Linking.openURL(url).catch(() => {});
+    openExternalLink(url);
   };
 
   return (
@@ -608,7 +615,27 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
             </Text>
           </Pressable>
 
-          {/* Secondary Button: Check Live Traffic In-App + Save */}
+          {/* Alert Me When Quiet (Pro; Free users see the calm paywall) */}
+          <Pressable
+            onPress={() => {
+              if (userTier !== "pro") {
+                onRequestPaywall?.("Quiet-time alerts are a Pro feature.");
+                return;
+              }
+              const on = toggleQuietAlert(place.id);
+              setAlertOn(on);
+              setVibeMsg(on ? "We'll alert you when it's quiet." : "Quiet alert turned off.");
+              setTimeout(() => setVibeMsg(null), 3000);
+            }}
+            className="bg-white border border-slate-200 rounded-full py-2.5 px-3 flex-row items-center justify-center"
+          >
+            <Feather name={alertOn ? "bell-off" : "bell"} size={14} color="#4f46e5" />
+            <Text className="text-indigo-700 font-semibold text-xs ml-1.5">
+              {alertOn ? "Alerts on · tap to turn off" : "Alert Me When Quiet"}
+            </Text>
+          </Pressable>
+
+          {/* Secondary Button: Check Live Crowd + Save */}
           <View className="flex-row gap-2">
             <Pressable
               onPress={() => onCheckLiveTraffic(place)}
@@ -618,10 +645,8 @@ export const PlaceDetailSheet: React.FC<PlaceDetailSheetProps> = ({
               <Feather name="activity" size={14} color="#4f46e5" />
               <Text className="text-indigo-700 font-semibold text-xs ml-1.5">
                 {isCheckingLive
-                  ? "Checking live…"
-                  : place.liveTrafficVerified
-                    ? "Refresh Live Traffic"
-                    : "Check Live Traffic In-App"}
+                  ? "Checking…"
+                  : "Check Live Crowd"}
               </Text>
             </Pressable>
 

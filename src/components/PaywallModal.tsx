@@ -24,7 +24,7 @@ const PRO_FEATURES: {
   {
     icon: "slash",
     title: "Zero Ads",
-    desc: "Banner and interstitial ads removed immediately",
+    desc: "Quiet ads removed immediately",
   },
   {
     icon: "activity",

@@ -14,6 +14,48 @@ declare global {
 }
 
 let leafletPromise: Promise<void> | null = null;
+let maplibrePromise: Promise<boolean> | null = null;
+
+function loadScript(src: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    el.src = src;
+    el.async = true;
+    el.onload = () => resolve();
+    el.onerror = () => reject(new Error(`Failed to load ${src}`));
+    document.head.appendChild(el);
+  });
+}
+
+/** Loads MapLibre GL + its Leaflet bridge (vector, devicePixelRatio-aware). Resolves false if unavailable. */
+function ensureMapLibreLoaded(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const w = window as any;
+  if (w.maplibregl && w.L?.maplibreGL) return Promise.resolve(true);
+  if (maplibrePromise) return maplibrePromise;
+  maplibrePromise = (async () => {
+    try {
+      if (!document.getElementById("maplibre-css")) {
+        const link = document.createElement("link");
+        link.id = "maplibre-css";
+        link.rel = "stylesheet";
+        link.href = "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css";
+        document.head.appendChild(link);
+      }
+      await loadScript("https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js");
+      await loadScript(
+        "https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"
+      );
+      // WebGL must actually be available
+      const c = document.createElement("canvas");
+      return Boolean(c.getContext("webgl2") || c.getContext("webgl")) && Boolean(w.L?.maplibreGL);
+    } catch {
+      return false;
+    }
+  })();
+  return maplibrePromise;
+}
 
 function ensureLeafletLoaded(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
@@ -36,6 +78,13 @@ function ensureLeafletLoaded(): Promise<void> {
         .leaflet-tile-pane {
           filter: saturate(0.62) brightness(1.06) contrast(0.92);
         }
+        /* Vector basemap: never CSS-filter/scale the GL canvas (keeps text razor sharp) */
+        .ft-vector-map .leaflet-tile-pane,
+        .ft-vector-map canvas.maplibregl-canvas {
+          filter: none !important;
+          image-rendering: auto;
+        }
+        .ft-vector-map .maplibregl-map { font: inherit; }
         .ft-marker-wrapper { background: transparent; border: none; }
         .ft-pin-wrap {
           display: inline-flex;
@@ -224,8 +273,8 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
           if (mounted) setMode("leaflet");
         });
     } else {
-      ensureLeafletLoaded()
-        .then(() => {
+      Promise.all([ensureLeafletLoaded(), ensureMapLibreLoaded()])
+        .then(([, vectorOk]) => {
           if (!mounted || !containerRef.current || !window.L) return;
           const L = window.L;
           const map = L.map(containerRef.current, {
@@ -235,10 +284,34 @@ export const TrafficMap: React.FC<TrafficMapProps> = ({
           });
 
           L.control.zoom({ position: "bottomright" }).addTo(map);
-          L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-            attribution: "&copy; OpenStreetMap contributors",
-            maxZoom: 19,
-          }).addTo(map);
+          const OSM_ATTR =
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+          let vectorLayerAdded = false;
+          if (vectorOk) {
+            try {
+              // Crisp vector basemap; MapLibre renders at window.devicePixelRatio
+              L.maplibreGL({
+                style: "https://tiles.openfreemap.org/styles/liberty",
+                attribution: `${OSM_ATTR} &copy; <a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://openmaptiles.org">OpenMapTiles</a>`,
+              }).addTo(map);
+              vectorLayerAdded = true;
+              map.getContainer().classList.add("ft-vector-map");
+            } catch {
+              vectorLayerAdded = false;
+            }
+          }
+          if (!vectorLayerAdded) {
+            // Retina-ready raster fallback: @2x tiles (Carto Voyager, OSM data)
+            L.tileLayer(
+              "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+              {
+                attribution: `${OSM_ATTR} &copy; <a href="https://carto.com/attributions">CARTO</a>`,
+                subdomains: "abcd",
+                maxZoom: 20,
+                detectRetina: false, // {r} already selects @2x
+              }
+            ).addTo(map);
+          }
 
           map.on("moveend", () => {
             if (onRegionChangeRef.current) {

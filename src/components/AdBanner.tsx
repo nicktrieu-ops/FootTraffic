@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { capHideBanner, capShowBanner, isCapacitorNative } from "../services/native/capacitor";
 import { ADMOB_BANNER_UNIT_ID, getNativeAdMobModule } from "../services/admob";
 
 interface AdBannerProps {
@@ -12,7 +13,20 @@ export const AdBanner: React.FC<AdBannerProps> = ({
   visible,
   onPressRemoveAds,
 }) => {
+  const capNative = isCapacitorNative();
+
+  // Capacitor: native AdMob banner overlays the bottom of the WebView (free tier only)
+  useEffect(() => {
+    if (!capNative) return;
+    if (visible) void capShowBanner();
+    else void capHideBanner();
+    return () => {
+      void capHideBanner();
+    };
+  }, [capNative, visible]);
+
   if (!visible) return null;
+  if (capNative) return <View style={{ height: 56 }} />; // reserve space under the native banner
 
   // Render real Google AdMob BannerAd on native iOS/Android EAS builds
   if (Platform.OS !== "web") {

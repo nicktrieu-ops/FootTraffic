@@ -43,18 +43,25 @@ export interface LiveTrafficResponse {
     quietestWindow: string;
     googleMapsUri: string;
     provider: string;
+    quietScore?: number;
+    tags?: string[];
+    checkinCount?: number;
+    recentCheckins?: Array<{ level: string; soloFriendly: boolean; minutesAgo: number }>;
+    quietHours?: string[];
   };
   usage: {
     tier: "free" | "pro";
     used: number;
     limit: number | null;
     billingCycle: string;
+    freeChecksRemaining?: number;
+    bonusChecks?: number;
   };
 }
 
 export interface QuotaBlockedError {
   status: 402;
-  error: "PAYMENT_OR_AD_REQUIRED" | "PRO_QUOTA_EXCEEDED";
+  error: "FREE_QUOTA_EXHAUSTED" | "PAYMENT_OR_AD_REQUIRED" | "PRO_QUOTA_EXCEEDED";
   message: string;
   googleMapsDeepLink: string;
 }
@@ -73,16 +80,13 @@ export function isBackendProxyConfigured(): boolean {
   return FUNCTIONS_BASE_URL.length > 0;
 }
 
-function buildHeaders(rewardedAdToken?: string): Record<string, string> {
+function buildHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
   if (SUPABASE_ANON_KEY) {
     headers.apikey = SUPABASE_ANON_KEY;
     headers.Authorization = `Bearer ${SUPABASE_ANON_KEY}`;
-  }
-  if (rewardedAdToken) {
-    headers["x-rewarded-ad-token"] = rewardedAdToken;
   }
   return headers;
 }
@@ -131,7 +135,7 @@ export async function getLiveTrafficViaProxy(params: {
   lat: number;
   lng: number;
   userId: string;
-  rewardedAdToken?: string;
+  category?: string;
 }): Promise<
   | { ok: true; data: LiveTrafficResponse }
   | { ok: false; quotaError: QuotaBlockedError }
@@ -142,7 +146,7 @@ export async function getLiveTrafficViaProxy(params: {
 
   const res = await fetch(`${FUNCTIONS_BASE_URL}/get-live-traffic`, {
     method: "POST",
-    headers: buildHeaders(params.rewardedAdToken),
+    headers: buildHeaders(),
     body: JSON.stringify({
       venueId: params.venueId,
       venueName: params.venueName,
@@ -150,7 +154,7 @@ export async function getLiveTrafficViaProxy(params: {
       lat: params.lat,
       lng: params.lng,
       userId: params.userId,
-      rewardedAdToken: params.rewardedAdToken,
+      category: params.category,
     }),
   });
 
@@ -162,7 +166,7 @@ export async function getLiveTrafficViaProxy(params: {
       quotaError: {
         status: 402,
         error: payload.error ?? "PAYMENT_OR_AD_REQUIRED",
-        message: payload.message ?? "Upgrade to Pro or watch an ad to unlock live traffic.",
+        message: payload.message ?? "Go Pro for instant live crowd levels.",
         googleMapsDeepLink:
           payload.googleMapsDeepLink ??
           buildFreeGoogleMapsDeepLink(params.venueName, params.address),

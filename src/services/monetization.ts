@@ -1,3 +1,4 @@
+import { capHasEntitlement, capInitPurchases, capPurchase, capPurchasesReady, capRestore, isCapacitorNative } from "./native/capacitor";
 import { Platform } from "react-native";
 
 export type ProPlanId = "pro_monthly" | "pro_annual";
@@ -15,8 +16,6 @@ export interface ProPlanConfig {
 export const FREE_MAX_SAVED_VENUES = 3;
 export const PRO_MONTHLY_LOOKUP_LIMIT = 120;
 export const REVENUECAT_ENTITLEMENT_ID = "pro";
-/** Free tier: show an interstitial ad at most once per this many searches. */
-export const INTERSTITIAL_EVERY_N_SEARCHES = 3;
 
 export const PRO_PLANS: Record<ProPlanId, ProPlanConfig> = {
   pro_annual: {
@@ -61,6 +60,10 @@ async function getNativePurchases() {
 }
 
 export async function initializeRevenueCat(appUserId: string): Promise<void> {
+  if (isCapacitorNative()) {
+    await capInitPurchases(appUserId, RC_ANDROID_KEY);
+    return;
+  }
   if (configured || Platform.OS === "web") return;
   const apiKey = Platform.OS === "ios" ? RC_IOS_KEY : RC_ANDROID_KEY;
   if (!apiKey) return;
@@ -77,6 +80,7 @@ export async function initializeRevenueCat(appUserId: string): Promise<void> {
 }
 
 export async function checkProEntitlement(): Promise<boolean> {
+  if (isCapacitorNative()) return capHasEntitlement(REVENUECAT_ENTITLEMENT_ID);
   if (Platform.OS === "web") return false;
   const Purchases = await getNativePurchases();
   if (!Purchases || !configured) return false;
@@ -92,6 +96,11 @@ export async function purchaseProPlan(
   planId: ProPlanId
 ): Promise<{ success: boolean; isPro: boolean; error?: string }> {
   const plan = PRO_PLANS[planId];
+
+  if (isCapacitorNative() && capPurchasesReady()) {
+    const r = await capPurchase(plan.productId, REVENUECAT_ENTITLEMENT_ID);
+    return { success: r.success, isPro: r.success, error: r.error };
+  }
 
   if (Platform.OS !== "web") {
     const Purchases = await getNativePurchases();
@@ -129,6 +138,15 @@ export async function restoreProPurchases(): Promise<{
   isPro: boolean;
   message: string;
 }> {
+  if (isCapacitorNative() && capPurchasesReady()) {
+    const active = await capRestore(REVENUECAT_ENTITLEMENT_ID);
+    return {
+      isPro: active,
+      message: active
+        ? "FootTraffic Pro subscription restored!"
+        : "No active Pro subscription found for this store account.",
+    };
+  }
   if (Platform.OS !== "web") {
     const Purchases = await getNativePurchases();
     if (Purchases && configured) {

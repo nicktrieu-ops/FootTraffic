@@ -23,7 +23,15 @@ interface PlaceListDrawerProps {
   onSelectPlace: (place: PlaceTraffic) => void;
   onReportCrowd?: (placeId: string, status: CommunityCrowdStatus) => void;
   onCheckLiveTraffic?: (place: PlaceTraffic) => void;
+  /** Free tier only: shows one subtle sponsored in-feed card */
+  showAds?: boolean;
+  onPressRemoveAds?: () => void;
+  quietNowActive?: boolean;
+  onPressSortQuietNow?: () => void;
 }
+
+type ListRow = PlaceTraffic | { id: string; __ad: true };
+const AD_POSITION = 4; // after the 4th venue
 
 export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
   places,
@@ -33,7 +41,20 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
   extrovertMinCrowd = 50,
   savedPlaceIds,
   onSelectPlace,
+  showAds = false,
+  onPressRemoveAds,
+  quietNowActive = false,
+  onPressSortQuietNow,
 }) => {
+  const rows: ListRow[] = React.useMemo(() => {
+    if (!showAds || places.length <= AD_POSITION) return places;
+    return [
+      ...places.slice(0, AD_POSITION),
+      { id: "in-feed-ad", __ad: true as const },
+      ...places.slice(AD_POSITION),
+    ];
+  }, [places, showAds]);
+
   const heading =
     vibeMode === "introvert"
       ? "Introvert picks · Quiet & top-rated"
@@ -72,6 +93,19 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
         </Text>
       </View>
 
+      {onPressSortQuietNow && (
+        <Pressable
+          onPress={onPressSortQuietNow}
+          className="px-4 py-2 border-b border-slate-100 flex-row items-center"
+          accessibilityLabel="Sort by quietest right now"
+        >
+          <Feather name="clock" size={12} color="#4f46e5" />
+          <Text className="ml-1.5 text-xs font-medium text-indigo-700">
+            Sort by Quietest Right Now{quietNowActive ? " ✓" : ""}
+          </Text>
+        </Pressable>
+      )}
+
       {places.length === 0 ? (
         <View className="flex-1 items-center justify-center p-6">
           <Feather name="wind" size={28} color="#9aa0a6" />
@@ -84,9 +118,34 @@ export const PlaceListDrawer: React.FC<PlaceListDrawerProps> = ({
         </View>
       ) : (
         <FlatList
-          data={places}
+          data={rows}
           keyExtractor={(item) => item.id}
-          renderItem={({ item }) => {
+          renderItem={({ item: row }) => {
+            if ("__ad" in row) {
+              return (
+                <View className="mx-4 my-2.5 px-3 py-2.5 rounded-xl bg-[#f8fafd] border border-slate-200/80 flex-row items-center justify-between">
+                  <View className="flex-1 pr-2">
+                    <View className="flex-row items-center">
+                      <View className="px-1.5 py-0.5 rounded bg-amber-100 mr-1.5">
+                        <Text className="text-[9px] font-bold text-amber-800">AD</Text>
+                      </View>
+                      <Text className="text-xs font-medium text-[#202124]" numberOfLines={1}>
+                        Sponsored · a calm local pick
+                      </Text>
+                    </View>
+                    <Text className="text-[10px] text-[#70757a] mt-0.5">
+                      Quiet ads only. Go Pro to remove them.
+                    </Text>
+                  </View>
+                  {onPressRemoveAds && (
+                    <Pressable onPress={onPressRemoveAds}>
+                      <Text className="text-[11px] font-semibold text-indigo-600">Remove ads</Text>
+                    </Pressable>
+                  )}
+                </View>
+              );
+            }
+            const item = row;
             const selected = item.id === selectedPlaceId;
             const circleColor = getCrowdColor(item.crowdTier);
             const isOpen =

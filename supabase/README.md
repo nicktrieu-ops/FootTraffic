@@ -81,3 +81,11 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=<YOUR_SUPABASE_ANON_KEY>
 
 Each verified Vibe Check (`submit-checkin`) awards +1 bonus Live Check credit (1 per venue per 90 min, 10/day max).
 Deploy: `supabase db push && supabase functions deploy submit-checkin search-venues get-live-traffic`.
+
+### Provider adapter layout (`get-live-traffic`)
+
+`get-live-traffic/index.ts` is a thin dispatcher over `_shared/providers/{phase1,phase2,phase3}.ts`; the response shape is identical across phases, so upgrading means changing only `TRAFFIC_PROVIDER` (+ `BESTTIME_API_KEY`).
+
+- **phase1_free** – check-ins + baseline; spends nothing.
+- **phase2_forecast** – BestTime `/forecasts`, cached 7 days in `forecast_cache`.
+- **phase3_live** – 15-min `live_traffic_cache` → on miss: quota gate → BestTime `/forecasts/live` → log \$0.009 → decrement (Free: 2 per rolling 30 days, then bonus credits; Pro: 120/mo). Out of checks returns HTTP 402 `FREE_QUOTA_EXHAUSTED` and the app shows the Pro paywall.

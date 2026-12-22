@@ -39,8 +39,13 @@ export interface CheckinRow {
   created_at: string;
 }
 
-export function computeQuietScore(category: string, rows: CheckinRow[], now = Date.now()) {
-  const baseline = baselineCrowd(category, new Date(now).getHours());
+export function computeQuietScore(
+  category: string,
+  rows: CheckinRow[],
+  now = Date.now(),
+  baselineOverride?: number
+) {
+  const baseline = baselineOverride ?? baselineCrowd(category, new Date(now).getHours());
   let w = 0, sum = 0, solo = 0, n = 0;
   for (const r of rows) {
     const age = now - new Date(r.created_at).getTime();
